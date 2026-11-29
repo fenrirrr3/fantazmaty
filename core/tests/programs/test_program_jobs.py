@@ -43,7 +43,7 @@ def document(header=False):
     return SimpleUploadedFile('Zażółć.docx', saved(doc).getvalue())
 
 
-@tag('slow', 'docx')
+@tag('docx')
 class ProgramJobTests(IsolatedProgramDirsMixin, TestCase):
     @classmethod
     def setUpTestData(cls):

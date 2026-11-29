@@ -565,7 +565,7 @@ class RebuildFidelityTests(SimpleTestCase):
         self.assertEqual(rebuilt.paragraphs[0].runs[0].font.color.rgb, RGBColor(0xFF, 0, 0))
 
 
-@tag('slow', 'docx')
+@tag('docx')
 class RebuildWarningAccuracyTests(SimpleTestCase):
     """Ostrzeżenia liczą to, co użytkownik widzi w dokumencie: bez podwójnego liczenia i bez fałszywych alarmów."""
 

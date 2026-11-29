@@ -128,6 +128,7 @@ class ReviewAssignmentAdminFormTests(ReviewAdminData):
         orphan = ReviewAssignment.objects.create(review=review, user=None, position=4, opinion=YES)
         new = ReviewAssignment(review=review)
         newcomer = create_member('rev-new', 'Recenzent')
+        own = ReviewAssignment(review=self.make_review(email='rev-new@example.com'))
         cases = [
             ('nowy bez konta', new, None, 'Wybierz recenzenta'),
             ('nowy – konto nieaktywne', new, self.inactive, 'nieaktywne'),
@@ -135,6 +136,8 @@ class ReviewAssignmentAdminFormTests(ReviewAdminData):
             ('nowy – profil nieaktywny', new, self.former, 'aktywnego zespołu'),
             ('nowy – osoba zewnętrzna', new, self.external, 'aktywnego zespołu'),
             ('nowy – aktywny członek', new, newcomer, ''),
+            ('nowy – autor zgłoszenia', own, newcomer, 'nie może go recenzować'),
+            ('nowy – cudze zgłoszenie z autorem w bazie', new, newcomer, ''),
             ('usunięcie konta z przydziału', reading, None, 'Aby zwolnić miejsce'),
             ('ocena po usuniętym koncie', orphan, None, ''),
             ('zamiana przy czytaniu', reading, newcomer, ''),
@@ -152,8 +155,9 @@ class ReviewAssignmentAdminFormTests(ReviewAdminData):
                     self.assertEqual(errors, '')
 
     def test_archive_accepts_any_account_choice(self):
-        review = self.archived()
-        for user in (None, self.inactive, self.no_profile):
+        """Archiwum: także konto bez profilu, nieaktywne i autor zgłoszenia (importowane dane historyczne)."""
+        review = self.archived(email='rev-one@example.com')
+        for user in (None, self.inactive, self.no_profile, self.reviewer):
             with self.subTest(user=user):
                 self.assertEqual(self.user_errors(ReviewAssignment(review=review), user), '')
 

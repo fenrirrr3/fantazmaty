@@ -6,8 +6,9 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib import admin
-from django.core import mail
-from django.test import TestCase, override_settings, tag
+from django.contrib.messages import get_messages
+from django.core import mail, signing
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -193,7 +194,8 @@ class SignupTests(MikolajkiMixin, TestCase):
     def test_mail_failure_shows_message_and_keeps_form(self):
         with patch('mikolajki.services.send_mail', side_effect=OSError('smtp')):
             response = self.signup()
-        self.assertContains(response, 'Nie udało się wysłać wiadomości e-mail', status_code=400)
+        self.assertContains(response, 'nie udało się wysłać wiadomości e-mail', status_code=400)
+        self.assertEqual(Entry.objects.filter(email='anna@example.test').count(), 1)
         self.assertEqual(Entry.objects.count(), 1)
         self.assertRedirects(self.signup(), SIGNUP)  # ponowne wysłanie formularza wysyła link
         self.assertEqual(len(mail.outbox), 1)
@@ -229,6 +231,46 @@ class OwnEntryTests(MikolajkiMixin, TestCase):
         self.assertIsNotNone(entry.withdrawn_at)
         self.assertContains(self.client.get(ENTRY), 'name="code"')  # wylogowane
         self.assertContains(self.login(entry), 'Nie znaleźliśmy zgłoszenia', status_code=400)
+
+    def test_logout_without_edition_and_mail_failures_after_login(self):
+        """Wylogowanie wraca na zapisy; błąd poczty przy zmianie danych (dane zapisane, ostrzeżenie) i przy ponownym
+        linku (komunikat); bez żadnej edycji strona zgłoszenia to 404, a zapisy pokazują komunikat."""
+        entry = self.entry('Ala', confirmed=False)
+        self.login(entry)
+        with patch('mikolajki.services.send_mail', side_effect=OSError('smtp')):
+            self.client.post(ENTRY, {'action': 'save', 'full_name': 'Ala Kot', 'shipping_address': 'ul. Nowa 2',
+                                     'phone': '600 100 200', 'letter': 'Zmieniony list.'})
+            messages = [str(message) for message in get_messages(self.client.get(ENTRY).wsgi_request)]
+            self.client.post(ENTRY, {'action': 'resend'})
+            messages += [str(message) for message in get_messages(self.client.get(ENTRY).wsgi_request)]
+        entry.refresh_from_db()
+        self.assertEqual(entry.full_name, 'Ala Kot')
+        self.assertTrue(any('nie udało się wysłać podsumowania' in text for text in messages), messages)
+        self.assertTrue(any('nie udało się wysłać wiadomości e-mail' in text for text in messages), messages)
+        self.assertRedirects(self.client.post(ENTRY, {'action': 'logout'}), SIGNUP)
+        self.assertContains(self.client.get(ENTRY), 'name="code"')
+        Entry.objects.all().delete()
+        Edition.objects.all().delete()
+        self.assertEqual(self.client.get(ENTRY).status_code, 404)
+        self.assertContains(self.client.get(SIGNUP), 'jeszcze się nie rozpoczęły')
+
+    def test_confirm_and_withdraw_check_edition_state_in_the_update(self):
+        """Potwierdzenie i wycofanie sprawdzają stan edycji w samym UPDATE: po zamknięciu zapisów (także gdy strona
+        została wczytana wcześniej) nic się nie zmienia; wycofane zgłoszenie informuje o ponownym zapisie."""
+        entry = self.entry('Ala', confirmed=False)
+        confirm = reverse('mikolajki:secret_santa_confirm', args=[services.confirm_token(entry)])
+        self.close()
+        self.assertContains(self.client.get(confirm), 'Zapisy są już zamknięte')
+        entry.refresh_from_db()
+        self.assertIsNone(entry.confirmed_at)
+        Edition.objects.filter(pk=self.edition.pk).update(closed_at=None)
+        self.login(entry)
+        self.close()
+        self.client.post(ENTRY, {'action': 'withdraw'})
+        entry.refresh_from_db()
+        self.assertIsNone(entry.withdrawn_at)
+        Entry.objects.filter(pk=entry.pk).update(withdrawn_at=timezone.now())
+        self.assertContains(self.client.get(confirm), 'zostało wycofane')
 
     def test_after_closing_data_is_read_only(self):
         entry = self.entry('Ala')
@@ -289,7 +331,6 @@ class DrawTests(MikolajkiMixin, TestCase):
             self.assertNotIn(recipient.shipping_address, message.body)
             self.assertIn(giver.code, message.body)
 
-    @tag('slow')
     def test_every_circle_order_appears(self):
         """Losowość: dla czterech osób jest 6 różnych kół – w 100 losowaniach pojawia się każde."""
         people = [self.entry(name) for name in ('Ala', 'Bartek', 'Celina', 'Darek')]
@@ -310,6 +351,23 @@ class DrawTests(MikolajkiMixin, TestCase):
         with patch('mikolajki.services.secrets.SystemRandom') as random:
             services.draw(self.edition)
         random.return_value.shuffle.assert_called_once()
+
+
+class ServicesTests(MikolajkiMixin, TestCase):
+    def test_lookup_tokens_throttle_address_and_status_labels(self):
+        """Pomocnicze: brak edycji – bez zgłoszenia; token z obcą treścią – None; wyłączony limit prób – 0; adres
+        klienta spoza formatu IP – surowy REMOTE_ADDR; etykiety stanu zgłoszenia."""
+        entry = self.entry('Ala', withdrawn_at=timezone.now())
+        request = self.client.get(SIGNUP).wsgi_request
+        request.META['REMOTE_ADDR'] = 'nie-ip'
+        self.assertEqual(services.client_address(request), 'nie-ip')
+        with override_settings(AUTH_THROTTLE_ENABLED=False):
+            self.assertEqual(services.throttled(request, 'signup'), 0)
+        self.assertIsNone(services.entry_from_token(signing.dumps(['lista'], salt=services.CONFIRM_SALT)))
+        self.assertEqual(entry.status_label, 'Wycofane')
+        Entry.objects.all().delete()
+        Edition.objects.all().delete()
+        self.assertIsNone(services.find_entry('ala@example.test', 'ABCD'))
 
 
 class PackageAndAdminTests(MikolajkiMixin, TestCase):
@@ -336,10 +394,10 @@ class PackageAndAdminTests(MikolajkiMixin, TestCase):
         failing = people[0].email
         real_send = services.send_mail
 
-        def send(subject, body, sender, to):
+        def send(subject, body, sender, to, connection=None):
             if to == [failing]:
                 raise OSError('smtp')
-            return real_send(subject, body, sender, to)
+            return real_send(subject, body, sender, to, connection=connection)
 
         with patch('mikolajki.services.send_mail', side_effect=send):
             response = self.client.post(reverse('admin:mikolajki_edition_draw', args=[self.edition.pk]), follow=True)
@@ -400,3 +458,45 @@ class PackageAndAdminTests(MikolajkiMixin, TestCase):
         self.assertContains(self.client.post(add, {**data, 'email': 'inny@example.test'}), 'już rozlosowane')
         self.assertFalse(admin.site._registry[Entry].has_delete_permission(
             self.client.get(add).wsgi_request, Entry.objects.get()))
+
+    def test_entry_cannot_leave_a_drawn_edition(self):
+        """Zgłoszenie z koła losowania zostaje w swojej edycji – przeniesienie do nowej edycji przerwałoby koło."""
+        people = [self.entry(name) for name in ('Ala', 'Bartek', 'Celina')]
+        self.close()
+        services.draw(self.edition)
+        newer = Edition.objects.create(year=2028, signup_deadline=timezone.now() + timedelta(days=400))
+        change = reverse('admin:mikolajki_entry_change', args=[people[0].pk])
+        data = {'edition': newer.pk, 'email': people[0].email, 'full_name': 'Ala', 'shipping_address': 'ul. Ala 1',
+                'phone': '600100200', 'letter': 'List.', '_edit_version': edit_token(self.admin, people[0])}
+        self.assertContains(self.client.post(change, data), 'nie można przenieść do innej edycji')
+        people[0].refresh_from_db()
+        self.assertEqual(people[0].edition_id, self.edition.pk)
+
+    def test_admin_edge_cases_draw_too_early_mail_failures_and_permissions(self):
+        """Panel: losowanie przed zamknięciem – komunikat błędu; „Wyślij niewysłane listy” bez losowania nic nie robi;
+        błąd poczty przy ręcznym dodaniu zostawia zgłoszenie z kodem w komunikacie; wysyłka adresu bez przygotowanej
+        paczki i przy błędzie poczty zgłasza błąd; przy wyłączonym module adresy akcji odmawiają (403)."""
+        people = [self.entry(name) for name in ('Ala', 'Bartek', 'Celina')]
+        draw = reverse('admin:mikolajki_edition_draw', args=[self.edition.pk])
+        self.assertContains(self.client.post(draw, follow=True), 'Najpierw zamknij zapisy')
+        self.client.post(reverse('admin:mikolajki_edition_letters', args=[self.edition.pk]))
+        self.assertEqual(mail.outbox, [])
+        add = reverse('admin:mikolajki_entry_add')
+        data = {'edition': self.edition.pk, 'email': 'reczny@example.test', 'full_name': 'Jan Ręczny',
+                'shipping_address': 'ul. Długa 1', 'phone': '600100200', 'letter': 'List.'}
+        with patch('mikolajki.services.send_mail', side_effect=OSError('smtp')):
+            response = self.client.post(add, data, follow=True)
+        manual = Entry.objects.get(email='reczny@example.test')
+        self.assertContains(response, f'Kod uczestnika: {manual.code}')
+        address = reverse('admin:mikolajki_entry_address', args=[people[0].pk])
+        self.assertContains(self.client.post(address, follow=True), 'nie jest oznaczona jako przygotowana')
+        self.close()
+        services.draw(self.edition)
+        Entry.objects.filter(pk=people[0].pk).update(package_prepared_at=timezone.now())
+        with patch('mikolajki.services.send_mail', side_effect=OSError('smtp')):
+            self.assertContains(self.client.post(address, follow=True), 'nie udało się wysłać wiadomości')
+        self.assertIsNone(Entry.objects.get(pk=people[0].pk).address_sent_at)
+        self.assertNotIn('delete_selected', admin.site._registry[Entry].get_actions(self.client.get(add).wsgi_request))
+        OptionalModules.objects.filter(pk=1).update(secret_santa=False)
+        for url in (draw, address, reverse('admin:mikolajki_edition_close', args=[self.edition.pk])):
+            self.assertEqual(self.client.post(url).status_code, 403, url)

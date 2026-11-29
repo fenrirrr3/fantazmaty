@@ -29,7 +29,7 @@
         {% csrf_token %}<input type="hidden" name="action" value="assignment">{{ forms.assignment.version }}
         {{ forms.assignment.non_field_errors }}{{ forms.assignment.version.errors }}
         {% if can_assign %}
-        <div class="illustrator-picker" data-illustrator-picker>
+        <div class="illustrator-picker">
             <div class="form-field">
                 <label for="illustrator-search">Wyszukaj ilustratora</label>
                 <input type="search" id="illustrator-search" autocomplete="off" placeholder="Wpisz co najmniej 2 znaki" aria-controls="illustrator-search-results" aria-describedby="illustrator-search-count">

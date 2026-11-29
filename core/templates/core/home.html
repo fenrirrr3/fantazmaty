@@ -58,7 +58,7 @@
     <section class="details-card" data-pending-recruitment>
         <h2>Oczekujące zgłoszenia rekrutacyjne</h2>
         <p class="form-help">Zgłoszenia bez decyzji. Zgłoszenie do kilku działów jest liczone w każdym z nich.</p>
-        <div class="actions recruitment-actions">
+        <div class="actions">
         {% for group in pending_recruitment %}
             <a class="secondary-button" href="{% url 'core:recruitment_list' %}?status=new&amp;role={{ group.role|urlencode }}">{{ group.label }}: {{ group.count }}</a>
         {% endfor %}

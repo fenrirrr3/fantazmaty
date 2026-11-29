@@ -66,11 +66,6 @@ class AuthorAdminForm(NormalizedFormMixin, forms.ModelForm):
             "Potwierdzenie jest wymagane tylko przy wykryciu podobnego "
             "autora. Nie pozwala zapisać powtórzonego adresu e-mail."
         ),
-        widget=forms.CheckboxInput(
-            attrs={
-                "class": "possible-duplicate-confirmation",
-            }
-        ),
     )
 
     class Meta:

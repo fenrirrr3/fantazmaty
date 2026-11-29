@@ -45,6 +45,12 @@ def reviewer_workload(user):
 
 def _project_reviews(reviews, *, user, include_authors, allow_self_assignment):
     rows = []
+    # Własne zgłoszenia (ten sam e-mail w koncie i zgłoszeniu) bez przycisku „Biorę”; jedno zapytanie na partię.
+    own_submission_ids = (
+        set(Review.objects.filter(pk__in=[review.pk for review in reviews]).submitted_by(user).values_list("pk", flat=True))
+        if allow_self_assignment
+        else set()
+    )
 
     for review in reviews:
         assignments = review.selector_assignments
@@ -107,6 +113,7 @@ def _project_reviews(reviews, *, user, include_authors, allow_self_assignment):
                 and has_free_slot
                 and own_assignment is None
                 and not reading_blocked
+                and review.pk not in own_submission_ids
             ),
             "reading_blocked": reading_blocked,
         }

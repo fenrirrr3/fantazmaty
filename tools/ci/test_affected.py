@@ -91,6 +91,11 @@ class SingleFileTests(unittest.TestCase):
             ("illustrations/tests/test_cover_proposals.py", "affected", ["illustrations"], False),
             ("illustrations/views.py", "affected", ["core.tests.ui", "illustrations"], False),
             ("illustrations/forms.py", "affected", ["core.tests.ui", "illustrations"], False),
+            ("mikolajki/views.py", "affected", ["core.tests.mikolajki", "core.tests.security", "core.tests.ui"], False),
+            ("mikolajki/templates/mikolajki/signup.html", "affected",
+             ["core.tests.mikolajki", "core.tests.security", "core.tests.ui"], False),
+            ("core/static/core/mikolajki.css", "affected", ["core.tests.mikolajki", "core.tests.ui"], False),
+            ("mikolajki/models.py", "full", [], True),
             # Pełna suita SQLite bez MySQL.
             ("core/tests/__init__.py", "full", [], False),
             ("fantazmaty/testing/data.py", "full", [], False),

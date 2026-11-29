@@ -166,6 +166,7 @@ TEMPLATES = [
             "context_processors": [
                 "django.template.context_processors.request",
                 "core.navigation.context",
+                "core.themes.context",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
             ],
@@ -174,7 +175,6 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "fantazmaty.wsgi.application"
-ASGI_APPLICATION = "fantazmaty.asgi.application"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

@@ -35,7 +35,7 @@ SEGMENTS = {
     "illustrations": "ilustracje", "illustration": "ilustracja", "illustrator": "ilustrator", "coverproposal": "propozycja-okladki",
     "add": "dodaj", "change": "edytuj", "delete": "usun", "history": "historia",
     "password": "haslo", "author-details": "szczegoly-autora",
-    "optionalmodules": "moduly-opcjonalne", "mikolajki": "mikolajki", "edition": "edycje", "entry": "zgloszenia",
+    "optionalmodules": "moduly-opcjonalne", "themesettings": "motywy", "mikolajki": "mikolajki", "edition": "edycje", "entry": "zgloszenia",
     "close": "zamknij-zapisy", "draw": "losuj", "letters": "wyslij-listy", "address": "wyslij-adres",
 }
 

@@ -41,6 +41,10 @@ class EntryDataForm(forms.ModelForm):
         return self.cleaned_data['letter'].strip()
 
 
+def clean_email_value(form):
+    return form.cleaned_data['email'].strip().casefold()
+
+
 class SignupForm(EntryDataForm):
     """Zapis na stronie: adres e-mail, dane, list, zgoda i pole-pułapka na boty."""
     email = forms.EmailField(label='Adres e-mail', help_text='Na ten adres wyślemy podsumowanie, kod uczestnika '
@@ -53,9 +57,7 @@ class SignupForm(EntryDataForm):
     website = forms.CharField(required=False, label='Strona WWW (zostaw puste)')
 
     field_order = ('email', *ENTRY_FIELDS, 'consent')
-
-    def clean_email(self):
-        return self.cleaned_data['email'].strip().casefold()
+    clean_email = clean_email_value
 
 
 class CodeForm(forms.Form):
@@ -76,14 +78,16 @@ class PanelEntryForm(forms.ModelForm):
     clean_shipping_address = EntryDataForm.clean_shipping_address
     clean_phone = EntryDataForm.clean_phone
     clean_letter = EntryDataForm.clean_letter
-
-    def clean_email(self):
-        return self.cleaned_data['email'].strip().casefold()
+    clean_email = clean_email_value
 
     def clean(self):
         data = super().clean()
         edition = data.get('edition') or getattr(self.instance, 'edition', None)
-        if edition is not None and edition.drawn_at and (self.instance.pk is None or 'edition' in self.changed_data):
+        changing_edition = self.instance.pk is not None and 'edition' in self.changed_data
+        if changing_edition and (self.instance.recipient_id or self.instance.edition.drawn_at):
+            # Zgłoszenie z koła losowania zostaje w swojej edycji – inaczej koło byłoby przerwane.
+            raise forms.ValidationError('Zgłoszenia z rozlosowanej edycji nie można przenieść do innej edycji.')
+        if edition is not None and edition.drawn_at and (self.instance.pk is None or changing_edition):
             raise forms.ValidationError('Pary w tej edycji są już rozlosowane – nie można dodać zgłoszenia.')
         email = data.get('email')
         if edition is not None and email and Entry.objects.filter(edition=edition, email=email) \

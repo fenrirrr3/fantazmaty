@@ -2,7 +2,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const {addresses, uniqueEmails, tableEmails, collectServerEmails} = require('../static/core/email-copy.js');
+const {addresses, uniqueEmails, tableEmails} = require('../static/core/email-copy.js');
+const {collectServerPages} = require('../static/core/table-data.js');
+const collectServerEmails = async options => uniqueEmails(await collectServerPages({label: 'Zbieram adresy', ...options}));
 
 function cell(text, hidden = false) {
     return {nodeType: 1, tagName: 'TD', style: {}, closest: () => hidden ? {} : null,
@@ -18,26 +20,49 @@ const table = {tBodies: [{rows: [row([cell('a@example.org')]), row([cell('b@exam
 assert.deepEqual(tableEmails(table), ['a@example.org', 'b@example.org']);
 assert.deepEqual(tableEmails(table, new Set([0])), []); // Hidden columns stay excluded on fetched pages too.
 
-function themeFixture(saved, blocked = false) {
+// Motyw: przyciski sezonowe z <meta name="fantazmaty-themes"> (core/themes.py); „enabled” – lista z tej metki
+// (null – brak metki, np. strona błędu), „options” – przyciski w stopce.
+function themeFixture(saved, {blocked = false, enabled = 'autumn christmas frost ', options = ['autumn', 'christmas', 'frost']} = {}) {
     const callbacks = [], written = [];
-    function button() { return {events: {}, attrs: {}, addEventListener(n, fn) { this.events[n] = fn; }, setAttribute(n,v) { this.attrs[n] = v; }}; }
-    const dark = button(), autumn = button(), root = {dataset: {}}, meta = {};
+    function button(dataset = {}) {
+        return {dataset, events: {}, attrs: {}, addEventListener(n, fn) { this.events[n] = fn; }, setAttribute(n, v) { this.attrs[n] = v; }};
+    }
+    const colors = {autumn: '#503322', christmas: '#173d2d', frost: '#6d1420'};
+    const dark = button(), root = {dataset: {}}, meta = {content: ''};
+    const seasonal = Object.fromEntries(options.map(slug => [slug, button({themeOption: slug, themeColor: colors[slug]})]));
+    const themes = enabled === null ? null : {content: enabled};
     vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../static/core/theme.js'), 'utf8'), {
-        document: {documentElement: root, addEventListener: (_, fn) => callbacks.push(fn), querySelectorAll: () => [],
-            querySelector: sel => sel === '[data-theme-toggle]' ? dark : sel === '[data-theme-autumn]' ? autumn : meta},
-        localStorage: {getItem() { if (blocked) throw Error('blocked'); return saved; }, setItem(k,v) { if (blocked) throw Error('blocked'); written.push(v); }},
+        document: {documentElement: root, addEventListener: (_, fn) => callbacks.push(fn),
+            querySelectorAll: sel => sel === '[data-theme-option]' ? Object.values(seasonal) : [],
+            querySelector: sel => ({'[data-theme-toggle]': dark, 'meta[name="theme-color"]': meta,
+                                    'meta[name="fantazmaty-themes"]': themes})[sel] ?? null},
+        localStorage: {getItem() { if (blocked) throw Error('blocked'); return saved; }, setItem(k, v) { if (blocked) throw Error('blocked'); written.push(v); }},
     });
-    callbacks.forEach(fn => fn()); return {dark, autumn, root, written};
+    callbacks.forEach(fn => fn()); return {dark, root, written, meta, ...seasonal};
 }
 let f = themeFixture('autumn'); assert.equal(f.root.dataset.theme, 'autumn'); assert.equal(f.autumn.attrs['aria-pressed'], 'true');
+assert.equal(f.christmas.attrs['aria-pressed'], 'false'); assert.equal(f.meta.content, '#503322');
 // Przycisk ciemnego motywu mówi, na co przełącza – „Ciemny motyw” albo „Jasny motyw” (bez „Włącz”).
 assert.equal(f.dark.textContent, 'Ciemny motyw'); assert.equal(f.dark.attrs['aria-pressed'], undefined);
 f.dark.events.click(); assert.equal(f.root.dataset.theme, 'dark'); assert.equal(f.autumn.attrs['aria-pressed'], 'false');
-assert.equal(f.dark.textContent, 'Jasny motyw');
+assert.equal(f.dark.textContent, 'Jasny motyw'); assert.equal(f.meta.content, '#172434');
 f.autumn.events.click(); assert.equal(f.root.dataset.theme, 'autumn');
 f.autumn.events.click(); assert.equal(f.root.dataset.theme, 'light'); assert.deepEqual(f.written, ['dark', 'autumn', 'light']);
+// Motywy świąteczne: wybór jednego zdejmuje zaznaczenie pozostałych, a pasek przeglądarki bierze kolor motywu.
+f.christmas.events.click();
+assert.deepEqual(['autumn', 'christmas', 'frost'].map(slug => f[slug].attrs['aria-pressed']), ['false', 'true', 'false']);
+assert.equal(f.meta.content, '#173d2d');
+f.frost.events.click(); assert.equal(f.root.dataset.theme, 'frost'); assert.equal(f.christmas.attrs['aria-pressed'], 'false');
+assert.equal(f.meta.content, '#6d1420'); assert.deepEqual(f.written.slice(-2), ['christmas', 'frost']);
 f = themeFixture('invalid'); assert.equal(f.root.dataset.theme, 'light');
-f = themeFixture('autumn', true); f.autumn.events.click(); assert.equal(f.root.dataset.theme, 'autumn');
+f = themeFixture('autumn', {blocked: true}); f.autumn.events.click(); assert.equal(f.root.dataset.theme, 'autumn');
+// Wyłączony w panelu motyw daje jasny bez nadpisania zapisu (wybór wraca po ponownym włączeniu);
+// ciemny działa zawsze, także bez metki z listą motywów.
+for (const [saved, enabled, expected] of [['christmas', 'autumn ', 'light'], ['frost', '', 'light'], ['frost', 'frost ', 'frost'],
+                                          ['christmas', null, 'light'], ['dark', null, 'dark'], ['dark', '', 'dark']]) {
+    f = themeFixture(saved, {enabled, options: (enabled || '').split(' ').filter(Boolean)});
+    assert.equal(f.root.dataset.theme, expected, `${saved} przy „${enabled}”`); assert.deepEqual(f.written, []);
+}
 
 (async () => {
     const calls = [];

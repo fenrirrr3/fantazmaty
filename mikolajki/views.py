@@ -19,8 +19,8 @@ from .models import Edition, Entry
 
 logger = logging.getLogger(__name__)
 SESSION_KEY = 'mikolajki_entry'
-MAIL_ERROR = ('Nie udało się wysłać wiadomości e-mail. Spróbuj ponownie za kilka minut – zgłoszenie zostanie '
-              'zapisane po ponownym wysłaniu formularza.')
+MAIL_ERROR = ('Zgłoszenie zapisaliśmy, ale nie udało się wysłać wiadomości e-mail. Za kilka minut wyślij formularz '
+              'ponownie z tym samym adresem – prześlemy wiadomość jeszcze raz.')
 
 
 def module_page(view):
@@ -94,7 +94,10 @@ def _register(request, edition, data):
     zgłoszeniu tylko przypomnienie kodu – dane się nie zmieniają, a odpowiedź strony jest taka sama."""
     values = {name: data[name] for name in ('full_name', 'shipping_address', 'phone', 'letter')}
     with transaction.atomic():
-        entry = Entry.objects.select_for_update().filter(edition=edition, email=data['email']).first()
+        # Blokada tylko istniejącego wiersza: SELECT … FOR UPDATE po nieistniejącym adresie zakładałby na MySQL
+        # blokadę luki i dwa równoległe pierwsze zgłoszenia kończyłyby się zakleszczeniem zamiast IntegrityError.
+        existing = Entry.objects.filter(edition=edition, email=data['email']).values_list('pk', flat=True).first()
+        entry = Entry.objects.select_for_update().get(pk=existing) if existing else None
         if entry is not None and entry.active:
             reminder = True
         else:
@@ -110,7 +113,7 @@ def _register(request, edition, data):
                 with transaction.atomic():
                     entry.save()
             except IntegrityError:  # równoległe zgłoszenie z tym samym adresem
-                entry = Entry.objects.get(edition=edition, email=data['email'])
+                entry = Entry.objects.select_for_update().get(edition=edition, email=data['email'])
                 reminder = entry.active
     (services.send_reminder if reminder else services.send_signup)(entry, request)
 
@@ -127,13 +130,20 @@ def secret_santa_confirm(request, token):
         message = 'To zgłoszenie zostało wycofane. Możesz zapisać się ponownie na stronie zapisów.'
     elif entry.confirmed_at:
         message = 'Zgłoszenie było już potwierdzone – bierzesz udział w losowaniu.'
-    elif not entry.edition.signups_open():
-        message = 'Zapisy są już zamknięte – zgłoszenia nie można potwierdzić.'
-    else:
-        Entry.objects.filter(pk=entry.pk, confirmed_at__isnull=True).update(confirmed_at=timezone.now())
+    elif _open_entries(entry.pk).filter(confirmed_at__isnull=True).update(confirmed_at=timezone.now()):
         message = 'Dziękujemy! Zgłoszenie jest potwierdzone – bierzesz udział w losowaniu.'
+    else:
+        message = 'Zapisy są już zamknięte – zgłoszenia nie można potwierdzić.'
     return _page(request, 'message', {'title': 'Potwierdzenie zgłoszenia', 'message': message, 'entry_link': True,
                                       'edition': entry.edition})
+
+
+def _open_entries(pk):
+    """Zgłoszenie, którego edycja ma otwarte zapisy – warunek w samym UPDATE, żeby zamknięcie zapisów albo losowanie
+    w tej samej chwili nie dopuściło zgłoszenia po fakcie."""
+    now = timezone.now()
+    return Entry.objects.filter(pk=pk, edition__closed_at__isnull=True, edition__drawn_at__isnull=True,
+                                edition__signup_deadline__gt=now)
 
 
 def _session_entry(request):
@@ -207,7 +217,7 @@ def _entry_action(request, entry, action):
         else:
             messages.success(request, 'Wysłaliśmy ponownie wiadomość z linkiem potwierdzającym.')
     elif action == 'withdraw' and open_:
-        Entry.objects.filter(pk=entry.pk).update(withdrawn_at=timezone.now())
+        _open_entries(entry.pk).update(withdrawn_at=timezone.now())
         request.session.pop(SESSION_KEY, None)
         messages.success(request, 'Zgłoszenie zostało wycofane. Możesz zapisać się ponownie do końca zapisów.')
         return redirect('mikolajki:secret_santa')

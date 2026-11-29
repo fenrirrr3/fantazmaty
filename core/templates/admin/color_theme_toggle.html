@@ -1,2 +1,3 @@
 <button type="button" class="theme-toggle" data-theme-toggle>Ciemny motyw</button>
-<button type="button" class="theme-toggle" data-theme-autumn aria-pressed="false">Motyw Jesieniara</button>
+{% for theme in seasonal_themes %}<button type="button" class="theme-toggle" data-theme-option="{{ theme.slug }}" aria-pressed="false">{{ theme.label }}</button>
+{% endfor %}

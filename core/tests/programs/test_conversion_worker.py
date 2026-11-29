@@ -516,7 +516,7 @@ class PageBreakMarkupTests(SimpleTestCase):
                 self.assertEqual([html.tostring(child, encoding='unicode') for child in root], expected)
 
 
-@tag('slow', 'docx')
+@tag('docx')
 class PageBreakAndSceneBreakTests(WorkerDirectoryMixin, SimpleTestCase):
     """Podziały stron Worda i separatory scen: odstęp w EPUB, nowa strona w PDF."""
 

@@ -17,7 +17,6 @@ class TranslationForm(forms.ModelForm):
             field.label_from_instance = lambda person: person.display_name
             field.help_text = 'Wyszukaj i wybierz osobę. Możesz dodać kilka osób.'
             field.widget.attrs['data-translation-search-url'] = reverse('core:translation_person_suggestions', args=[kind])
-            field.widget.attrs['data-search-label'] = str(field.label)
             if self.is_bound:
                 values = self.data.getlist(self.add_prefix(name)) if hasattr(self.data, 'getlist') else self.data.get(self.add_prefix(name), [])
                 if not isinstance(values, (list, tuple)):

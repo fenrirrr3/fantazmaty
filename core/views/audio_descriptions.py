@@ -109,8 +109,6 @@ class DescriptionForm(forms.ModelForm):
         self.fields["assigned_to"].use_people(
             [person for person in people if person.for_tasks], task_people(self.instance.assigned_to_id, *current))
         self.fields["assigned_to"].widget.attrs["data-searchable-person"] = "true"
-        for field in self.fields.values():
-            field.widget.attrs["class"] = "form-control"
         for name in ("new_controller_first_name", "new_controller_last_name", "new_controller_email"):
             self.fields[name].widget.attrs["autocomplete"] = "off"
 
@@ -175,7 +173,7 @@ class StageForm(forms.ModelForm):
     class Meta:
         model = AudioDescription
         fields = ("stage",)
-        widgets = {"stage": forms.Select(attrs={"class": "form-control"})}
+        widgets = {"stage": forms.Select()}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -193,12 +191,12 @@ class ContentForm(forms.ModelForm):
     class Meta:
         model = AudioDescription
         fields = ("content",)
-        widgets = {"content": forms.Textarea(attrs={"rows": 14, "class": "form-control"})}
+        widgets = {"content": forms.Textarea(attrs={"rows": 14})}
 
 
 class NoteForm(forms.Form):
     note = forms.CharField(
-        label="Dodaj uwagę", widget=forms.Textarea(attrs={"rows": 4, "class": "form-control"})
+        label="Dodaj uwagę", widget=forms.Textarea(attrs={"rows": 4})
     )
 
 

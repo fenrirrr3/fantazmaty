@@ -46,7 +46,8 @@ function page() {
         setTimeout: fn => later.push(fn), setInterval: fn => { intervals.push(fn); return intervals.length; }, clearInterval: () => {},
         location: {pathname: '/recenzje/import/'}, addEventListener: (type, fn) => { windowEvents[type] = fn; },
     });
-    context.Math = Math; context.Date = Date;
+    let now = 1_000_000;
+    context.Math = Math; context.Date = {now: () => now};
     ready(doc);
     rows[0].checked = rows[2].checked = true;
     const ignored = Object.assign(new Event('submit'), {submitter: headers});
@@ -74,6 +75,15 @@ function page() {
     // Powrót „Wstecz” chowa pasek.
     windowEvents.pageshow();
     assert.equal(box.hidden, true);
+    // Ciasteczko nie dociera (przerwane pobranie): po 120 s formularz jest odblokowany z komunikatem.
+    doc.cookie = '';
+    form.dispatchEvent(Object.assign(new Event('submit'), {submitter: download}));
+    later.splice(0).forEach(fn => fn());
+    now += 119_000; intervals.at(-1)();
+    assert.equal(download.disabled, true);
+    now += 2_000; intervals.at(-1)();
+    assert.equal(download.disabled, false);
+    assert.match(box.textContent, /Nie potwierdzono pobrania/);
 
     // Podgląd maila: ten sam skrypt co w rekrutacji, pole wyboru „uids” usuwane z zapytania podglądu.
     const preview = page(), sent = [];

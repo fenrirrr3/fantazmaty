@@ -244,6 +244,7 @@ def _prepared_texts(queryset, include_authors, *, with_assignments=False):
         assignments = (
             WorkflowRoleAssignment.objects.current_cycle()
             .select_related("assigned_to", "assigned_to__person_profile")
+            .prefetch_related("stages")  # numer dodatkowego wykonania (assignment_number) bez zapytania na wiersz
             .order_by("role", "pk")
         )
         queryset = queryset.prefetch_related(
@@ -468,7 +469,7 @@ def my_texts_context(*, user, selected_view="active", params=None):
         queryset=WorkflowRoleAssignment.objects.filter(
             assigned_to_id=user.pk,
             role__in=[value for value, _ in active_role_choices()],
-        ).select_related("assigned_to", "assigned_to__person_profile").order_by(
+        ).select_related("assigned_to", "assigned_to__person_profile").prefetch_related("stages").order_by(
             "role", "workflow_cycle", "execution_number", "pk",
         ),
         to_attr="selector_own_assignments",
@@ -627,7 +628,8 @@ def workflow_list_context(*, user, params):
     ), Prefetch(
         'workflow_role_assignments',
         queryset=WorkflowRoleAssignment.objects.filter(workflow_cycle=F('text__current_workflow_cycle'))
-            .select_related('assigned_to__person_profile').order_by('execution_number', 'pk'),
+            .select_related('assigned_to__person_profile').prefetch_related('stages')
+            .order_by('execution_number', 'pk'),
         to_attr='summary_assignments',
     ))
     role_columns = [(role, 'Redaktor' if role == 'editor' else label)

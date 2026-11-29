@@ -6,16 +6,17 @@
     <meta name="robots" content="noindex, nofollow"><meta name="referrer" content="same-origin">
     <title>{% block title %}{% if edition %}{{ edition }}{% else %}Mikołajki{% endif %}{% endblock %} | Fantazmaty</title>
     <link rel="icon" type="image/svg+xml" href="{% static 'core/favicon-white.svg' %}">
+    <meta name="fantazmaty-themes" content="{% for theme in seasonal_themes %}{{ theme.slug }} {% endfor %}">
     <script src="{% static 'core/theme.js' %}"></script>
     {% include 'core/includes/stylesheets.html' %}
     <link rel="stylesheet" href="{% static 'core/mikolajki.css' %}">
 </head>
-<body class="mikolajki-page">
+<body>
 <main class="container mikolajki" id="main-content">
     <header class="mikolajki-header">
         <img class="mikolajki-logo" src="{% static 'core/fantazmaty-logo.png' %}" alt="Fantazmaty">
         <div>
-            <p class="mikolajki-kicker">Fantazmaty</p>
+            <p class="eyebrow">Fantazmaty</p>
             <h1 class="page-title">Mikołajki{% if edition %} {{ edition.year }}{% endif %}</h1>
             {% block lead %}{% endblock %}
         </div>

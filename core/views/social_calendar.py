@@ -5,7 +5,7 @@ oraz pozycje z listy Social Media, które mają datę: opowiadania i „Inne” 
 Social Media – jak na liście) i cytaty w przygotowaniu albo wrzucone (cały zespół). Cytat „Wolne” ma jako datę
 tylko dzień dodania, więc w kalendarzu go nie ma.
 
-Stronę widzi cały zespół. Wpisy dodaje superuser, koordynator i rola „Social Media”; zmienia i usuwa autor wpisu
+Stronę widzą osoby od Social Media i koordynatorzy (jak listę Social Media). Wpisy dodaje każdy z dostępem; zmienia i usuwa autor wpisu
 (dopóki ma te uprawnienia) albo koordynator. Zapisy idą zwykłym formularzem (POST i przekierowanie), z podpisanym
 tokenem wersji – nieaktualny formularz nie nadpisze cudzej zmiany. Nowy wpis wysyła powiadomienie Discord
 (reguła „Nowy wpis w kalendarzu Social Media”) – po zatwierdzeniu transakcji; edycja – nie.

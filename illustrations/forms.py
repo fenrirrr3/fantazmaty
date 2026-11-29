@@ -15,7 +15,6 @@ class CoverProposalForm(forms.ModelForm):
         widgets = {
             "illustration_author": forms.TextInput(
                 attrs={
-                    "class": "filter-input",
                     "placeholder": (
                         "Imię i nazwisko lub pseudonim"
                     ),
@@ -23,7 +22,6 @@ class CoverProposalForm(forms.ModelForm):
             ),
             "illustration_url": forms.URLInput(
                 attrs={
-                    "class": "filter-input",
                     "placeholder": "https://...",
                 }
             ),

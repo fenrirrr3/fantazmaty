@@ -2,7 +2,7 @@
  * Panel administracyjny (Django admin): kolory motywów, nawigacja z grupami, pulpit, formularz osoby,
  * kopiowanie z tabel i drobne klasy zamiast stylów inline w szablonach i komunikatach panelu.
  * Django admin ma własne zmienne kolorów, więc wartości hex są tu dozwolone; skale (odstępy, zaokrąglenia)
- * pochodzą z tokens.css. Motyw ustawia core/theme.js (data-theme: light, dark albo autumn).
+ * pochodzą z tokens.css. Motyw ustawia core/theme.js (data-theme: light, dark albo motyw sezonowy z core/themes.py).
  */
 
 /* ===== Kolory motywów ===== */
@@ -104,6 +104,102 @@ html[data-theme="autumn"] {
     --cms-flag-on-fg: #7e2422;
 }
 
+/* Świąteczny „Choinka” (kolory jak w themes.css). */
+html[data-theme="christmas"] {
+    color-scheme: light;
+    --body-bg: #fffdf8;
+    --body-fg: #2b2421;
+    --body-quiet-color: #5e5149;
+    --body-loud-color: #2b2421;
+    --primary: #9c1c2e;
+    --secondary: #173d2d;
+    --accent: #ffffff;
+    --primary-fg: #ffffff;
+    --header-bg: #173d2d;
+    --header-color: #ffffff;
+    --header-branding-color: #ffffff;
+    --header-link-color: #f3ead6;
+    --breadcrumbs-bg: #245540;
+    --breadcrumbs-fg: #e2eee6;
+    --breadcrumbs-link-fg: #ffffff;
+    --link-fg: #9c1c2e;
+    --link-hover-color: #7a1523;
+    --link-selected-fg: #7a1523;
+    --button-bg: #9c1c2e;
+    --button-fg: #ffffff;
+    --button-hover-bg: #7a1523;
+    --default-button-bg: #9c1c2e;
+    --default-button-hover-bg: #7a1523;
+    --hairline-color: #e0d2c2;
+    --border-color: #b8a189;
+    --darkened-bg: #f8f1e6;
+    --selected-bg: #fbe7e7;
+    --selected-row: #fbe7e7;
+    --close-button-bg: #5e5149;
+    --error-fg: #b4401a;
+    --message-success-bg: #e8f3ea;
+    --message-warning-bg: #fdf2d4;
+    --message-error-bg: #fdeee6;
+    --cms-focus: #9c1c2e;
+    --cms-copied-bg: #e8f3ea;
+    --cms-copied-fg: #1e6342;
+    --cms-error: #b4401a;
+    --cms-pressed-bg: #f2c46d;
+    --cms-pressed-fg: #173d2d;
+    --cms-flag-bg: #f2e8d9;
+    --cms-flag-fg: #5e5149;
+    --cms-flag-on-bg: #fdeee6;
+    --cms-flag-on-fg: #8c3013;
+}
+
+/* Świąteczny „Szron” (kolory jak w themes.css). */
+html[data-theme="frost"] {
+    color-scheme: light;
+    --body-bg: #fbfdfb;
+    --body-fg: #1f2a24;
+    --body-quiet-color: #4f5f56;
+    --body-loud-color: #1f2a24;
+    --primary: #1b5e43;
+    --secondary: #6d1420;
+    --accent: #ffffff;
+    --primary-fg: #ffffff;
+    --header-bg: #6d1420;
+    --header-color: #ffffff;
+    --header-branding-color: #ffffff;
+    --header-link-color: #fbe9eb;
+    --breadcrumbs-bg: #8a2030;
+    --breadcrumbs-fg: #f7dfe2;
+    --breadcrumbs-link-fg: #ffffff;
+    --link-fg: #1b5e43;
+    --link-hover-color: #134733;
+    --link-selected-fg: #134733;
+    --button-bg: #1b5e43;
+    --button-fg: #ffffff;
+    --button-hover-bg: #134733;
+    --default-button-bg: #1b5e43;
+    --default-button-hover-bg: #134733;
+    --hairline-color: #d2ded6;
+    --border-color: #9fb3a6;
+    --darkened-bg: #f1f6f2;
+    --selected-bg: #e3f1e8;
+    --selected-row: #e3f1e8;
+    --close-button-bg: #4f5f56;
+    --error-fg: #b12b36;
+    --message-success-bg: #ecf4e4;
+    --message-warning-bg: #fdf2d4;
+    --message-error-bg: #fff0f1;
+    --cms-focus: #1b5e43;
+    --cms-copied-bg: #ecf4e4;
+    --cms-copied-fg: #2c6418;
+    --cms-error: #b12b36;
+    --cms-pressed-bg: #f4c86a;
+    --cms-pressed-fg: #6d1420;
+    --cms-flag-bg: #e8f0ea;
+    --cms-flag-fg: #4f5f56;
+    --cms-flag-on-bg: #fff0f1;
+    --cms-flag-on-fg: #90212b;
+}
+
 /* Paginacja CMS w panelu: themes.css nie jest tu ładowany, więc kolory
    bierzemy ze zmiennych motywu admina. */
 .cms-pagination {
@@ -144,11 +240,11 @@ html[data-theme="autumn"] {
 }
 
 #header .theme-toggle:focus-visible {
-    outline: 2px solid var(--header-link-color);
-    outline-offset: 3px;
+    outline: var(--focus-width) solid var(--header-link-color);
+    outline-offset: var(--focus-offset);
 }
 
-#header [data-theme-autumn][aria-pressed="true"] {
+#header [data-theme-option][aria-pressed="true"] {
     background: var(--cms-pressed-bg);
     color: var(--cms-pressed-fg);
 }
@@ -163,8 +259,8 @@ html[data-theme="autumn"] {
 }
 
 .cms-admin-navigation a:focus-visible {
-    outline: 2px solid var(--header-link-color);
-    outline-offset: var(--space-1);
+    outline: var(--focus-width) solid var(--header-link-color);
+    outline-offset: var(--focus-offset);
 }
 
 .cms-admin-quick-links {
@@ -195,8 +291,8 @@ html[data-theme="autumn"] {
 }
 
 .cms-admin-group > summary:focus-visible {
-    outline: 2px solid var(--link-fg);
-    outline-offset: -3px;
+    outline: var(--focus-width) solid var(--link-fg);
+    outline-offset: calc(-1 * var(--focus-offset));
 }
 
 .cms-admin-group > .module {

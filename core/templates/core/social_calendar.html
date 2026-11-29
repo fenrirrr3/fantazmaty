@@ -1,7 +1,7 @@
 {% extends "core/base.html" %}
 {% load static %}
 {% block title %}Kalendarz Social Media | Fantazmaty CMS{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'core/social-media.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'core/social-media.css' %}">{% endblock %}
 {% block content %}
 <header class="page-header"><h1 class="page-title">Social Media</h1><p class="page-description">Kalendarz wpisów: kto i co wrzuca danego dnia. Wpisy są informacyjne – nie blokują dnia, ale pokazują, że jest już zajęty. Kalendarz pokazuje też pozycje z listy, które mają datę.</p></header>
 {% include "core/includes/social_media_tabs.html" with social_tab="calendar" %}

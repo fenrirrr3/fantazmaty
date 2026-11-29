@@ -208,7 +208,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
     border-color: var(--primary);
-    outline-offset: 2px;
+    outline-offset: var(--focus-offset);
 }
 
 input[aria-invalid="true"],

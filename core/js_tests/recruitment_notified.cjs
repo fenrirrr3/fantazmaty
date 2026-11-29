@@ -21,8 +21,8 @@ vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../static/core/recru
     FormData: FormDataMock, location: {href: '/mailbox/'},
     fetch(url, options) { return new Promise(resolve => pending.push({url, options, resolve})); },
 });
-function respond(request, value, ok=true) {
-    request.resolve({ok, redirected:false, headers:{get:()=> 'application/json'}, json:async()=>value});
+function respond(request, value, ok=true, status=ok ? 200 : 400) {
+    request.resolve({ok, status, redirected:false, headers:{get:()=> 'application/json'}, json:async()=>value});
 }
 (async () => {
     const saving = change({target: field});
@@ -62,5 +62,25 @@ function respond(request, value, ok=true) {
     const cleared = change({target: detailField});
     respond(pending[4], {notified:false, version:'v6', url:'/save/7/', notified_at:''}); await cleared;
     assert.equal(date.textContent, ''); assert.equal(detailField.dataset.version, 'v6');
+    // 409 – ktoś zmienił pole w międzyczasie: serwer odsyła aktualny stan i nowy token, pole pokazuje stan z serwera
+    // (nie cofa się do swojej starej wartości) i kolejna zmiana idzie już z nowym tokenem.
+    detailField.value = 'yes';
+    const conflict = change({target: detailField});
+    respond(pending[5], {error:'Status powiadomienia zmienił się.', notified:true, version:'v7', url:'/save/7/',
+        notified_at:'08.11.2026 09:00'}, false, 409); await conflict;
+    assert.equal(detailField.value, 'yes'); assert.equal(detailField.dataset.value, 'yes');
+    assert.equal(detailField.dataset.version, 'v7'); assert.equal(date.textContent, '(08.11.2026 09:00)');
+    assert.equal(status.textContent, 'Status powiadomienia zmienił się. Pokazano aktualny stan.');
+    detailField.value = 'no';
+    const next = change({target: detailField});
+    assert.equal(pending[6].options.body.get('version'), 'v7');
+    respond(pending[6], {notified:false, version:'v8', url:'/save/7/', notified_at:''}); await next;
+    assert.equal(detailField.dataset.value, 'no');
+    // Odpowiedź nie-JSON (wygasła sesja): komunikat, wartość cofnięta, pole odblokowane.
+    detailField.value = 'yes';
+    const html = change({target: detailField});
+    pending[7].resolve({ok:true, status:200, redirected:true, headers:{get:()=> 'text/html'}}); await html;
+    assert.equal(detailField.value, 'no'); assert.equal(detailField.disabled, false);
+    assert.match(status.textContent, /Odśwież stronę i sprawdź sesję/);
     console.log('Recruitment notification autosave: OK');
 })().catch(error => {console.error(error); process.exitCode=1;});

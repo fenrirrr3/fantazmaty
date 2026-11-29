@@ -400,7 +400,7 @@ details.sidebar-section > summary {
     gap: var(--space-3);
 }
 
-[data-theme-autumn][aria-pressed="true"] {
+[data-theme-option][aria-pressed="true"] {
     border-color: var(--primary);
     background: var(--primary-light);
     color: var(--primary-dark);

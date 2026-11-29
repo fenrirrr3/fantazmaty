@@ -1,5 +1,7 @@
 "use strict";
 (() => {
+    // Tyle kolejnych nieudanych odpytań o stan zadania (co 3 s) kończy nasłuch – np. po wygaśnięciu sesji.
+    const MAX_FAILURES = 10;
     document.querySelectorAll('.program-tool form[data-program-job]').forEach((form, index) => {
         const box = document.createElement('div');
         box.className = 'panel program-progress'; box.hidden = true;
@@ -30,6 +32,7 @@
         const csrf = form.querySelector('[name="csrfmiddlewaretoken"]').value;
         const storageKey = `program-job:${location.pathname}:${index}`;
         let url = null, busy = false, timer = null, stopRequested = false, downloaded = false, keepsResult = false;
+        let failures = 0;
         function remember(value) {
             try { if (value) sessionStorage.setItem(storageKey, value); else sessionStorage.removeItem(storageKey); } catch (_) { /* Storage is optional. */ }
         }
@@ -113,6 +116,7 @@
         async function poll() {
             try {
                 const data = await request(url);
+                failures = 0;
                 if (data.state === 'done') {
                     const warnings = Array.isArray(data.warnings) ? data.warnings : [];
                     finish(warnings.length ? 'Gotowe. Program zgłosił uwagi – są wypisane poniżej.' : 'Gotowe. Plik jest pobierany.');
@@ -151,7 +155,8 @@
                 label.textContent = stopRequested ? 'Zatrzymywanie pracy…' : message;
                 timer = setTimeout(poll, 800);
             } catch (error) {
-                if (error.status === 404) { finish(error.message); return; }
+                // Wygasła sesja albo błąd serwera: kilka ponowień, potem odblokowanie formularza zamiast pętli bez końca.
+                if (error.status === 404 || ++failures >= MAX_FAILURES) { finish(error.message); return; }
                 label.textContent = `${error.message} Ponawiam sprawdzanie zadania…`;
                 timer = setTimeout(poll, 3000);
             }

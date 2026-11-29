@@ -2,11 +2,12 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, MaxLengthValidator
 from django.db import models, router, transaction
+from django.db.models.functions import Lower, Trim
 from django.utils import timezone
 
 from authors.models import Author
 from people.models import Person
-from core.normalization import NormalizedModelMixin, REVIEW_FIELDS, TEXT_FIELDS
+from core.normalization import NormalizedModelMixin, REVIEW_FIELDS, TEXT_FIELDS, email as email_normalizer
 from core.edit_versions import VersionedQuerySet
 
 
@@ -631,14 +632,6 @@ class Text(NormalizedModelMixin, models.Model):
         """Podpis autorów jak w stopce (pseudonim albo imię i nazwisko), po przecinku, bez powtórzeń."""
         return authors_signature(self.source_authors())
 
-    @property
-    def author_emails(self):
-        return ", ".join(
-            author.email
-            for author in self.authors.all()
-            if author.email
-        )
-
 
 def authors_signature(people):
     """Podpisy osób (``display_name``) po przecinku, w podanej kolejności, bez pustych i powtórzonych."""
@@ -846,6 +839,28 @@ class ReviewQuerySet(VersionedQuerySet):
             assignments__opinion=ReviewOpinion.NOT_READ,
         ).distinct()
 
+    def submitted_by(self, user):
+        """Zgłoszenia nadesłane spod adresu e-mail konta CMS: loginu albo adresu powiązanej osoby.
+
+        Porównujemy adres zgłoszenia, autora w bazie i współautorów (zapisywane małymi literami);
+        adres osoby sprowadzamy do małych liter w zapytaniu, bo formularz osoby go nie normalizuje.
+        """
+        if user is None or not getattr(user, "pk", None):
+            return self.none()
+        person_emails = (
+            Person.objects.filter(user_id=user.pk).exclude(email__isnull=True).exclude(email="")
+            .annotate(normalized=Lower(Trim("email"))).values("normalized")
+        )
+        condition = (
+            models.Q(email__in=person_emails)
+            | models.Q(author__email__in=person_emails)
+            | models.Q(coauthors__email__in=person_emails)
+        )
+        login = email_normalizer(user.email)
+        if login:
+            condition |= models.Q(email=login) | models.Q(author__email=login) | models.Q(coauthors__email=login)
+        return self.filter(condition).distinct()
+
 
 class Review(NormalizedModelMixin, models.Model):
     @property
@@ -1040,6 +1055,10 @@ class Review(NormalizedModelMixin, models.Model):
     @property
     def reading_blocked(self):
         return self.reading_block_active()
+
+    def submitted_by(self, user):
+        """Czy konto należy do autora zgłoszenia – po adresie e-mail konta i zgłoszenia (autor, współautorzy)."""
+        return self.pk is not None and type(self).objects.filter(pk=self.pk).submitted_by(user).exists()
 
     def reading_block_active(self, opinions=None):
         """Pobieranie do recenzji zablokowane oceną „Nie doczytałem” późniejszą niż odblokowanie.

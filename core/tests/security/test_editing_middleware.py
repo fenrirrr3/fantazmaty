@@ -96,8 +96,9 @@ class EditingRequestTests(TemporaryActivitySpoolMixin, TestCase):
         self.assertEqual(self.person.first_name, 'Anna')
 
     def test_admin_post_reads_record_without_parent_once(self):
-        """POST w panelu: rekord bez rodzica jest czytany raz (z blokadą) – sprawdzenie uprawnień używa tego wiersza."""
-        with self.assertNumQueries(11):
+        """POST w panelu: rekord bez rodzica jest czytany raz (z blokadą) – sprawdzenie uprawnień używa tego wiersza.
+        Jedno z zapytań to lista motywów sezonowych dla nagłówka strony konfliktu."""
+        with self.assertNumQueries(12):
             response = self.client.post(admin_change(Anthology, self.book.pk), {'title': 'Zmiana'})
         self.assertContains(response, 'Rekord został zmieniony', status_code=409)
 

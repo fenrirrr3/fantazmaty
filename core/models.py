@@ -63,6 +63,30 @@ class OptionalModules(models.Model):
         return bool(cls.objects.filter(pk=1).values_list(name, flat=True).first())
 
 
+class ThemeSettings(models.Model):
+    """Przyciski motywów sezonowych w stopce (jeden rekord, pk=1); lista motywów: core/themes.py.
+
+    Wyłączenie usuwa tylko przycisk – kolory motywu zostają w themes.css i admin.css na kolejny sezon,
+    a kto miał wybrany wyłączony motyw, widzi motyw jasny (jego wybór wraca po ponownym włączeniu).
+    """
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    autumn = models.BooleanField('Motyw Jesieniara', default=True, help_text='Ciepły, jesienny motyw jasny.')
+    christmas = models.BooleanField(
+        'Motyw Choinka', default=False,
+        help_text='Świąteczny: świerkowy pasek, żurawinowe przyciski, złote akcenty, kremowe tło.')
+    frost = models.BooleanField(
+        'Motyw Szron', default=False,
+        help_text='Świąteczny: pasek w kolorze wina, świerkowe przyciski, chłodne „oszronione” tło.')
+
+    class Meta:
+        verbose_name = 'motywy kolorystyczne'
+        verbose_name_plural = 'Motywy kolorystyczne'
+        constraints = [models.CheckConstraint(condition=models.Q(id=1), name='single_theme_settings')]
+
+    def __str__(self):
+        return 'Motywy kolorystyczne'
+
+
 class AnthologyCorrection(models.Model):
     objects = VersionedQuerySet.as_manager()
     class Status(models.TextChoices):

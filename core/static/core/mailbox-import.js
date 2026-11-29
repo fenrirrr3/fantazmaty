@@ -4,6 +4,8 @@
 // się nie przeładowuje – serwer odsyła ciasteczko z tokenem formularza i wtedy chowamy pasek.
 document.addEventListener('DOMContentLoaded', () => {
     const COOKIE = 'mailbox_import_done';
+    // Najdłuższe oczekiwanie na potwierdzenie pobrania paczki ZIP (ciasteczko); potem formularz jest odblokowany.
+    const WAIT_LIMIT = 120000;
     document.querySelectorAll('form[data-mailbox-import]').forEach(form => {
         const box = form.querySelector('[data-mailbox-progress-box]');
         if (!box) return;
@@ -40,8 +42,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 const token = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
                 tokenField.value = token;
                 clearInterval(timer);
+                const deadline = Date.now() + WAIT_LIMIT;
                 timer = setInterval(() => {
-                    if (!document.cookie.split('; ').includes(`${COOKIE}=${token}`)) return;
+                    if (!document.cookie.split('; ').includes(`${COOKIE}=${token}`)) {
+                        if (Date.now() < deadline) return;
+                        finish('Nie potwierdzono pobrania. Jeśli plik się nie pobrał, spróbuj ponownie.');
+                        return;
+                    }
                     document.cookie = `${COOKIE}=; max-age=0; path=${location.pathname}`;
                     finish('Pobrano paczkę ZIP. Zgłoszenia zapisano.');
                 }, 500);

@@ -150,7 +150,7 @@ class EmailCopyTests(TestCase):
         self.client.force_login(self.admin)
         response = self.client.get(reverse('core:recruitment_list'))
         self.assertContains(response, 'data-email-copy-toggle')
-        self.assertContains(response, 'data-theme-autumn')
+        self.assertContains(response, 'data-theme-option="autumn"')
         self.assertContains(response, 'data-theme-toggle>Ciemny motyw</button>', html=False)
         self.assertNotContains(response, 'Włącz ciemny motyw')
         self.client.force_login(self.member)

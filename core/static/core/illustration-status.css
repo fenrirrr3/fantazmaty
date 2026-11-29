@@ -19,7 +19,7 @@
     --ill-corrections-border: #c99259;
 }
 
-[data-theme="dark"] {
+:root[data-theme="dark"] {
     --ill-unassigned-fg: #ffd1d1;
     --ill-unassigned-bg: #541e24;
     --ill-unassigned-border: #b8616b;
@@ -32,6 +32,24 @@
     --ill-corrections-fg: #ffdbb8;
     --ill-corrections-bg: #57321b;
     --ill-corrections-border: #b57b4b;
+}
+
+/* Wydruk jak palety ról w themes.css: czarno-biało, ramka szara. */
+@media print {
+    :root {
+        --ill-unassigned-fg: #000;
+        --ill-unassigned-bg: #fff;
+        --ill-unassigned-border: #aaa;
+        --ill-assigned-fg: #000;
+        --ill-assigned-bg: #fff;
+        --ill-assigned-border: #aaa;
+        --ill-delivered-fg: #000;
+        --ill-delivered-bg: #fff;
+        --ill-delivered-border: #aaa;
+        --ill-corrections-fg: #000;
+        --ill-corrections-bg: #fff;
+        --ill-corrections-border: #aaa;
+    }
 }
 
 /* Geometria jak w odznakach (.badge); tokeny skal ładuje też panel administracyjny. */

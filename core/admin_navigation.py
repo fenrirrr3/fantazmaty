@@ -23,7 +23,7 @@ GROUPS = (
     ('recruitment', 'Rekrutacja', ('core.recruitment', 'recruitment_mailbox')),
     # Moduł opcjonalny: modele są w panelu tylko przy włączonym module (Ustawienia → Moduły opcjonalne).
     ('mikolajki', 'Mikołajki', ('mikolajki.edition', 'mikolajki.entry')),
-    ('settings', 'Ustawienia', ('core.optionalmodules', 'core.mailboxconnection', 'core.mailboxheadersnapshot', 'core.notificationrule', 'core.discordrole', 'core.discordsettings',
+    ('settings', 'Ustawienia', ('core.optionalmodules', 'core.themesettings', 'core.mailboxconnection', 'core.mailboxheadersnapshot', 'core.notificationrule', 'core.discordrole', 'core.discordsettings',
                                 'core.siteteamsection', 'core.siteteamsettings', 'core.sitecataloganthology',
                                 'core.sitelistenanthology')),
     ('history', 'Historia i diagnostyka', ('workflow.workflowstage', 'workflow.workflowroleassignment', 'core.workflowevent', 'core.discordnotification',

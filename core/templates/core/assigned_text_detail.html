@@ -46,7 +46,7 @@
     {% endif %}
 
     {% if new_notes %}
-        <div class="message info new-notes-alert" role="status" data-new-notes="{{ new_notes.count }}">
+        <div class="message info new-notes-alert" role="status">
             {% if new_notes.count == 1 %}
                 <strong>Nowa notatka{% if new_notes.latest.is_important %} (ważna){% endif %}</strong>
                 od {% if new_notes.latest.author %}{% firstof new_notes.latest.author.get_full_name "Nieuzupełnione dane" %}{% else %}usuniętego konta{% endif %}
@@ -202,7 +202,7 @@
                                 {% elif is_withdrawn or is_ready %}
                                     <span class="stage-status inactive">Nieaktywny</span>
                                 {% elif stage.is_held %}
-                                    <span class="stage-status pending" data-held-stage>Wstrzymany (tekst zablokowany)</span>
+                                    <span class="stage-status pending">Wstrzymany (tekst zablokowany)</span>
                                 {% elif stage.started_at %}
                                     {% if stage.started_at|date:"Y-m-d" > today_iso %}
                                         <span class="stage-status pending">Zaplanowany</span>

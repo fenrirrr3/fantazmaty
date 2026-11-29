@@ -21,10 +21,7 @@
         values.forEach(value => { const key = value.toLocaleLowerCase(); if (!unique.has(key)) unique.set(key, value); });
         return [...unique.values()];
     }
-    async function collectServerEmails(options) {
-        return uniqueEmails(await data.collectServerPages({label: 'Zbieram adresy', ...options}));
-    }
-    if (typeof module !== 'undefined' && module.exports) module.exports = {addresses, tableEmails, uniqueEmails, collectServerEmails};
+    if (typeof module !== 'undefined' && module.exports) module.exports = {addresses, tableEmails, uniqueEmails};
     if (typeof document === 'undefined') return;
     document.addEventListener('DOMContentLoaded', () => {
         const box = document.querySelector('[data-email-copy]');

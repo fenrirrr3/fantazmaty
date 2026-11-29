@@ -47,12 +47,6 @@ class AnthologyAndTextRulesTests(TestCase):
         chapter.refresh_from_db()
         self.assertEqual((chapter.chapter_number, chapter.title), (2, 'Rozdział 2'))
 
-    def test_author_emails_skip_authors_without_address(self):
-        text = Text.objects.create(title='Wspólny', length=10)
-        text.authors.add(Author.objects.create(first_name='Jan', last_name='Adres', email='jan@example.com'),
-                         Author.objects.create(first_name='Ola', last_name='Bez', email=None))
-        self.assertEqual(text.author_emails, 'jan@example.com')
-
     def test_task_date_correction_with_unrelated_fields_keeps_given_date(self):
         task = Anthology.objects.create(title='Zadania').production_tasks.get(task_type='typesetting')
         task.commissioned_at = date(2024, 5, 1)

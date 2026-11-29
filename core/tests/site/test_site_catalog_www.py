@@ -65,8 +65,8 @@ class SiteCatalogPageTests(CatalogSyncDataMixin, TestCase):
         (nieaktywny dla antologii bez powiązania i dla niegotowej powieści – wejście na jej aktualizację wraca
         z komunikatem), znacznik „powieść”, ostrzeżenia, brak klucza i brak pobrania, brak odnośnika
         „Odśwież stronę” bez adresu szukajki."""
-        # Katalog (z prefetchami) pobierany raz dla liczników, tabeli i ostrzeżeń.
-        with self.assertNumQueries(15):
+        # Katalog (z prefetchami) pobierany raz dla liczników, tabeli i ostrzeżeń; plus lista motywów sezonowych.
+        with self.assertNumQueries(16):
             page = self.client.get(URL)
         self.assertEqual(page.status_code, 200)
         self.assertEqual(page.context['counts'], {'antologie': 3, 'opowiadania': 3, 'gatunki': 5, 'tagi': 6})

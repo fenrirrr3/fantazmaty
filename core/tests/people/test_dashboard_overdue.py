@@ -154,6 +154,7 @@ class DashboardOverdueTests(TestCase):
         self.assertIsNone(self.banner(self.coordinator))
 
 
+@tag('slow')
 class OverdueBannerMatchesReportTests(TestCase):
     """Lekka ścieżka belki (inactivity_overview) daje te same pierwsze wiersze i tę samą liczbę
     co raport „Przestoje” (workflow_inactivity_context) – kryteria i kolejność nie mogą się rozjechać."""

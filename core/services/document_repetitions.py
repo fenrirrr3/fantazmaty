@@ -50,7 +50,7 @@ def _unused_pipes(nlp, purpose):
     Wyniki są identyczne: lematyzator (edit tree) i parser korzystają tylko ze
     wspólnego tok2vec. Tagger ma własną sieć, więc jego pominięcie oszczędza
     około połowy czasu. Lematyzator regułowy potrzebuje części mowy – wtedy
-    zostaje dawny zestaw.
+    pomijane są tylko składniki od zdań (parser, senter, ner).
     """
     from spacy.pipeline import EditTreeLemmatizer
     if purpose == 'sentences':
@@ -105,7 +105,7 @@ class Token:
 def _find_repeat_groups(words, window_size=WINDOW_SIZE, include_prefix_matches=False):
     """Indeks pozycji; sąsiednie pozycje wystarczą do wykrycia członków grupy.
 
-    Kolejność grup odpowiada pierwszej parze w dawnej pętli i,j.
+    Grupy są w kolejności pierwszego wystąpienia pary powtórzeń w tekście.
     Wyjątki zajmują pozycje w oknie, ale nie trafiają do indeksu.
     """
     buckets = {}

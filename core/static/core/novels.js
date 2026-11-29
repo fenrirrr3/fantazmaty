@@ -1,3 +1,4 @@
+(() => {
 const chapterForm = document.querySelector('#chapter-assign');
 if (chapterForm) {
     const boxes = [...chapterForm.querySelectorAll('input[name="chapters"]')];
@@ -21,3 +22,4 @@ document.querySelectorAll('select[data-filter-options]').forEach(select => {
         Array.from(select.options).forEach(option => { option.hidden = !option.selected && !option.text.toLocaleLowerCase('pl').includes(query); });
     });
 });
+})();

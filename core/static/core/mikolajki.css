@@ -35,19 +35,13 @@
     object-fit: contain;
 }
 
-.mikolajki-kicker {
+.mikolajki-header .eyebrow {
     margin: 0;
-    color: var(--muted);
-    font-size: var(--font-size-sm);
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
 }
 
 .mikolajki-card {
     display: grid;
     gap: var(--space-3);
-    padding: var(--card-padding);
 }
 
 .mikolajki-card > h2 {
@@ -84,15 +78,6 @@
     display: flex;
     align-items: flex-start;
     gap: var(--space-2);
-}
-
-/* Pole-pułapka na boty: poza ekranem, niedostępne z klawiatury i dla czytników ekranu. */
-.mikolajki-trap {
-    position: absolute;
-    left: -10000px;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
 }
 
 .mikolajki-letter {

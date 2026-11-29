@@ -108,7 +108,10 @@ EbookLib fpdf2 Pillow rapidfuzz spacy` i modelem `pl_core_news_sm` (polecenia w 
    już nie ma – usuń to zadanie, jeśli jest zaplanowane.
    Dawnej wysyłki każdej zmiany workflow na jeden kanał (`DISCORD_WORKFLOW_CHANNEL`, `DISCORD_AUDIOBOOK_CHANNEL`)
    też już nie ma – te zmienne można usunąć z `.env`; powiadomienia wysyłają tylko reguły opisane niżej.
-5. `python manage.py check --deploy`
+5. `python manage.py check --deploy` (ostrzeżenie `core.W008` – Django inne niż w `requirements.txt`);
+   `python manage.py check_runtime` pokazuje dodatkowo interpreter i wersję Pythona.
+   Przy pierwszym uruchomieniu na nowej bazie `python manage.py ensure_team_roles` uzupełnia standardowe role
+   zespołu (migracje robią to same; komenda jest do powtórnego użycia po ręcznych zmianach ról).
 
 ## Powiadomienia Discord
 
@@ -344,6 +347,7 @@ okładek zostają na stronie wpisane ręcznie.
 | `people/` | zespół, role, urlopy |
 | `authors/` | autorzy i czarna lista |
 | `illustrations/` | ilustracje, ilustratorzy, publiczna lista ilustracji |
+| `mikolajki/` | moduł opcjonalny (Ustawienia → Moduły opcjonalne): zapisy na zabawę mikołajkową pod `/mikolajki` bez konta, losowanie par i wysyłka listów z panelu |
 
 Uprawnienia: `core/permissions.py` (role i dekoratory widoków) oraz
 `core/edit_policy.py` (kto może zapisać obiekt i czy formularz wymaga tokenu
@@ -381,8 +385,8 @@ w stałej kolejności warstw:
    zadania, wysyłka autorom, słownik zamian), `recruitment.css` (rekrutacja, skrzynki,
    „Dodaj do recenzji”), `audiobooks.css` (audiobooki, korekta, zewnętrzne audiobooki,
    audiodeskrypcje), `illustrations.css`, `anthology.css`, `novels.css`,
-   `post-layout.css`, `social-media.css`, `site-www.css` (Ekipa, Szukajka i Słuchaj WWW)
-   oraz widżet `person-multiselect.css` (także w panelu).
+   `post-layout.css`, `social-media.css`, `site-www.css` (Ekipa, Szukajka i Słuchaj WWW),
+   `mikolajki.css` (strona Mikołajek) oraz widżet `person-multiselect.css` (także w panelu).
 
 Panel administracyjny ładuje `tokens.css`, `admin.css` (kolory motywów admina, nawigacja,
 pulpit, formularz osoby, klasy zamiast stylów inline) i `pagination.css`. Style inline

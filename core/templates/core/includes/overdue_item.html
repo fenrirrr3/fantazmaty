@@ -1,4 +1,4 @@
-<li class="overdue-item {% if row.inactivity_type == 'active' %}is-active{% else %}is-waiting{% endif %}">
+<li class="overdue-item{% if row.inactivity_type == 'active' %} is-active{% endif %}">
     <span class="overdue-days"><strong>{{ row.days|default_if_none:"?" }}</strong> dni</span>
     <div class="overdue-main">
         <a class="overdue-title" href="{% url 'core:assigned_text_detail' row.text.pk %}">{{ row.text.title }}</a>

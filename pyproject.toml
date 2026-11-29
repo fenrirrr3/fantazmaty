@@ -36,6 +36,7 @@ python_files = [
 ]
 testpaths = [
     "authors",
+    "mikolajki",
     "people",
     "texts",
     "workflow",
@@ -60,6 +61,7 @@ branch = true
 relative_files = true
 source = [
     "authors",
+    "mikolajki",
     "people",
     "texts",
     "workflow",

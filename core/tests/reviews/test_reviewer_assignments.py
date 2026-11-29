@@ -1,6 +1,7 @@
 """Przydziały recenzentów: przypisanie, rezygnacja, zwolnienie miejsca przez koordynatora, opinie i zaległe recenzje."""
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.urls import reverse
 from django.utils import timezone
@@ -18,10 +19,12 @@ from core.services.reviews import (
     save_reviewer_opinion,
     unassign_reviewer,
     unblock_review_reading,
+    ReviewOwnSubmission,
     ReviewReadingBlocked,
 )
+from authors.models import Author
 from fantazmaty.testing import create_member, edit_token
-from people.models import Vacation
+from people.models import Person, Vacation
 from texts.models import Review, ReviewAssignment, ReviewOpinion, Text
 
 from .support import ReviewFixtures
@@ -238,3 +241,127 @@ class NotReadOpinionTests(ReviewFixtures):
         self.assertEqual(summary, {'assigned': 1, 'completed': 1})
         self.assertEqual([item['opinion_value'] for item in others], ['not_read'])
         self.assertEqual(overdue_review_rows(), [])
+
+
+class OwnSubmissionTests(ReviewFixtures):
+    """Autor nadesłanego tekstu z kontem w CMS-ie (ten sam e-mail w koncie i zgłoszeniu) nie pobiera go do recenzji."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.author_user = create_member('autor', 'Recenzent')
+        cls.author = Author.objects.create(first_name='Anna', last_name='Autorska', email='autor@example.com')
+        cls.other_author = Author.objects.create(first_name='Inny', last_name='Twórca', email='inny@example.com')
+
+    def own(self, **values):
+        """Zgłoszenie nadesłane spod adresu konta „autor” (domyślnie przez adres zgłoszenia)."""
+        values.setdefault('email', 'autor@example.com')
+        return self.make_review(**values)
+
+    def post(self, user, review):
+        self.client.force_login(user)
+        return self.client.post(reverse('core:assign_reviewer', args=[review.pk]), {'_edit_version': edit_token(user, review)})
+
+    def test_submission_matches_account_by_any_submission_address(self):
+        """Dopasowanie po adresie zgłoszenia, autora w bazie albo współautora; obce adresy nie pasują."""
+        matching = {
+            'adres zgłoszenia': dict(email='autor@example.com'),
+            'adres zgłoszenia – inna wielkość liter': dict(email='Autor@Example.com'),
+            'autor w bazie': dict(email='inny@example.com', author=self.author),
+            'współautor': dict(email='inny@example.com', author=self.other_author, coauthors=[self.author]),
+        }
+        for label, values in matching.items():
+            with self.subTest(label):
+                coauthors = values.pop('coauthors', [])
+                review = self.make_review(**values)
+                review.coauthors.set(coauthors)
+                self.assertTrue(review.submitted_by(self.author_user))
+                self.assertEqual(list(Review.objects.filter(pk=review.pk).submitted_by(self.author_user)), [review])
+                self.assertFalse(review.submitted_by(self.reviewer))
+        foreign = self.make_review(email='inny@example.com', author=self.other_author)
+        self.assertFalse(foreign.submitted_by(self.author_user))
+        self.assertFalse(Review().submitted_by(self.author_user))
+        self.assertEqual(list(Review.objects.submitted_by(get_user_model()())), [])
+        # Login i adres osoby liczą się osobno (login mógł nie zostać zsynchronizowany), adres osoby bez względu
+        # na wielkość liter i spacje; konto bez żadnego adresu nie pasuje do niczego.
+        users = get_user_model().objects
+        review = self.own()
+        users.filter(pk=self.author_user.pk).update(email='login@example.com')
+        Person.objects.filter(user=self.author_user).update(email=' Autor@Example.com ')
+        self.author_user.refresh_from_db()
+        self.assertTrue(review.submitted_by(self.author_user))
+        Person.objects.filter(user=self.author_user).update(email=None)
+        self.assertFalse(review.submitted_by(self.author_user))
+        self.assertTrue(self.make_review(email='login@example.com').submitted_by(self.author_user))
+        users.filter(pk=self.author_user.pk).update(email='')
+        self.author_user.refresh_from_db()
+        self.assertEqual(list(Review.objects.submitted_by(self.author_user)), [])
+
+    def test_service_refuses_own_submission_and_keeps_other_rules(self):
+        """Serwis odmawia własnego zgłoszenia po polsku bez przydziału; obce zgłoszenie i cudzy autor – bez zmian."""
+        review = self.own()
+        with self.assertRaisesMessage(ReviewOwnSubmission, 'własnego zgłoszenia'):
+            assign_reviewer(user=self.author_user, review_id=review.pk)
+        self.assertFalse(review.assignments.exists())
+        review.refresh_from_db()
+        self.assertEqual(review.status, Review.Status.NEW)
+        self.assertEqual(assign_reviewer(user=self.reviewer, review_id=review.pk).user, self.reviewer)
+        foreign = self.make_review(email='inny@example.com', author=self.other_author)
+        self.assertEqual(assign_reviewer(user=self.author_user, review_id=foreign.pk).user, self.author_user)
+        # Blokada „Nie doczytałem” ma pierwszeństwo – komunikat nie zdradza, że to zgłoszenie autora.
+        blocked = self.own(title='Zablokowane')
+        self.assign(self.reviewer, review=blocked)
+        save_reviewer_opinion(user=self.reviewer, review_id=blocked.pk, opinion='not_read', notes='')
+        with self.assertRaises(ReviewReadingBlocked):
+            assign_reviewer(user=self.author_user, review_id=blocked.pk)
+
+    def test_existing_assignment_of_author_is_kept(self):
+        """Przydział nadany wcześniej (np. w adminie) pozostaje: serwis zwraca go zamiast odmowy, autor widzi swoją ocenę."""
+        review = self.own()
+        existing = self.assign(self.author_user, review=review)
+        self.assertEqual(assign_reviewer(user=self.author_user, review_id=review.pk).pk, existing.pk)
+        self.client.force_login(self.author_user)
+        detail = self.client.get(reverse('core:assigned_review_detail', args=[review.pk]))
+        self.assertEqual((detail.context['user_slot'], detail.context['own_submission']), (1, False))
+        self.assertNotContains(detail, 'To twoje zgłoszenie')
+
+    def test_pages_hide_take_button_from_author_only(self):
+        """„Biorę” znika z listy i podglądu dla autora (z wyjaśnieniem), inni recenzenci widzą przycisk; POST odmawia."""
+        review = self.own()
+        foreign = self.make_review(title='Obcy', email='inny@example.com')
+        expectations = {self.author_user: {review.pk: False, foreign.pk: True},
+                        self.reviewer: {review.pk: True, foreign.pk: True}}
+        for user, allowed in expectations.items():
+            self.client.force_login(user)
+            page = self.client.get(reverse('core:review_list'))
+            rows = {row['pk']: row['can_self_assign_review'] for row in page.context['reviews']}
+            with self.subTest(user=user.username, page='lista'):
+                self.assertEqual({pk: rows[pk] for pk in allowed}, allowed)
+            for pk, expected in allowed.items():
+                with self.subTest(user=user.username, review=pk):
+                    detail = self.client.get(reverse('core:assigned_review_detail', args=[pk]))
+                    self.assertEqual(detail.context['can_self_assign_review'], expected)
+                    self.assertEqual(detail.context['own_submission'], not expected)
+                    self.assertEqual('To twoje zgłoszenie – nie możesz go recenzować.' in detail.content.decode(), not expected)
+        response = self.post(self.author_user, review)
+        self.assertRedirects(response, reverse('core:assigned_review_detail', args=[review.pk]), fetch_redirect_response=False)
+        self.assertIn('własnego zgłoszenia', [str(m) for m in get_messages(response.wsgi_request)][-1])
+        self.assertFalse(review.assignments.exists())
+        self.post(self.author_user, foreign)
+        self.assertTrue(foreign.assignments.filter(user=self.author_user).exists())
+
+    def test_note_appears_only_where_take_button_would(self):
+        """Dopisek zastępuje tylko przycisk „Biorę”: zamknięte lub pełne zgłoszenie autora i konto bez roli recenzenta
+        obywają się bez niego (i bez dodatkowych zapytań)."""
+        closed = self.own(status=Review.Status.ACCEPTED)
+        full = self.own(title='Pełne')
+        for position in range(1, ReviewAssignment.MAX_REVIEWERS + 1):
+            self.assign(create_member(f'slot{position}', 'Recenzent'), position=position, review=full)
+        no_role = self.make_review(title='Bez roli', email='other@example.com')
+        for user, review in ((self.author_user, closed), (self.author_user, full), (self.other, no_role)):
+            with self.subTest(user=user.username, review=review.title):
+                self.client.force_login(user)
+                detail = self.client.get(reverse('core:assigned_review_detail', args=[review.pk]))
+                self.assertFalse(detail.context['can_self_assign_review'])
+                self.assertFalse(detail.context['own_submission'])
+                self.assertNotContains(detail, 'To twoje zgłoszenie')

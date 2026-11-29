@@ -3,6 +3,8 @@ i wysyłką listów oraz zgłoszenia z ręcznym dodawaniem i wysyłką adresu pa
 import logging
 
 from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
+from django.core.mail import get_connection
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import path, reverse
@@ -23,7 +25,12 @@ class ModuleAdminMixin(SuperuserOnlyAdminMixin):
     """Superuser i włączony moduł Mikołajki – inaczej sekcja jest ukryta, a adresy panelu niedostępne."""
 
     def has_superuser_access(self, request):
-        return SuperuserOnlyAdminMixin.has_superuser_access(request) and services.enabled()
+        if not SuperuserOnlyAdminMixin.has_superuser_access(request):
+            return False
+        # Stan modułu raz na żądanie – uprawnienia panel sprawdza kilkanaście razy na stronę.
+        if not hasattr(request, '_mikolajki_enabled'):
+            request._mikolajki_enabled = services.enabled()
+        return request._mikolajki_enabled
 
 
 @admin.register(Edition)
@@ -77,7 +84,6 @@ class EditionAdmin(ModuleAdminMixin, admin.ModelAdmin):
     def _edition(self, request, pk):
         edition = get_object_or_404(Edition, pk=pk)
         if not self.has_change_permission(request, edition):
-            from django.core.exceptions import PermissionDenied
             raise PermissionDenied
         return edition
 
@@ -223,12 +229,12 @@ class EntryAdmin(ModuleAdminMixin, admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return super().has_delete_permission(request, obj) and (obj is None or obj.edition.drawn_at is None)
 
-    def _send_address(self, request, entry):
+    def _send_address(self, request, entry, connection=None):
         """Adres pary do osoby z przygotowaną paczką; komunikat błędu albo None."""
         if entry.recipient_id is None or entry.package_prepared_at is None:
             return f'{entry.full_name}: paczka nie jest oznaczona jako przygotowana.'
         try:
-            services.send_address(entry, request)
+            services.send_address(entry, request, connection)
         except Exception:  # noqa: BLE001
             logger.exception('Mikołajki: nie udało się wysłać adresu pary')
             return f'{entry.full_name}: nie udało się wysłać wiadomości.'
@@ -238,12 +244,13 @@ class EntryAdmin(ModuleAdminMixin, admin.ModelAdmin):
     @admin.action(description='Wyślij adres pary (zgłoszenia z przygotowaną paczką)')
     def send_addresses(self, request, queryset):
         errors, sent = [], 0
-        for entry in queryset.select_related('recipient', 'edition'):
-            error = self._send_address(request, entry)
-            if error:
-                errors.append(error)
-            else:
-                sent += 1
+        with get_connection() as connection:
+            for entry in queryset.select_related('recipient', 'edition'):
+                error = self._send_address(request, entry, connection)
+                if error:
+                    errors.append(error)
+                else:
+                    sent += 1
         if sent:
             messages.success(request, f'Wysłano adresy par: {sent}.')
         for error in errors:
@@ -256,7 +263,6 @@ class EntryAdmin(ModuleAdminMixin, admin.ModelAdmin):
     def address_view(self, request, pk):
         entry = get_object_or_404(Entry.objects.select_related('recipient', 'edition'), pk=pk)
         if not self.has_change_permission(request, entry):
-            from django.core.exceptions import PermissionDenied
             raise PermissionDenied
         error = self._send_address(request, entry)
         if error:

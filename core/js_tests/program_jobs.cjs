@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const script = fs.readFileSync(path.resolve(__dirname, '../static/core/program-jobs.js'), 'utf8');
+const HTML = Symbol('odpowiedź HTML zamiast JSON');
 class Element {
     constructor(tag) { this.tag = tag; this.children = []; this.events = {}; this.attrs = {}; this.hidden = false; }
     append(...children) { this.children.push(...children); }
@@ -30,7 +31,8 @@ function fixture(saved) {
         fetch: async (url, options) => {
             requests.push({url,options});
             return new Promise(resolve => {
-                tasks.push(value => resolve({ok: true, headers: {get: () => 'application/json'}, json: async () => value}));
+                tasks.push(value => resolve(value === HTML ? {ok: true, headers: {get: () => 'text/html'}}
+                    : {ok: true, headers: {get: () => 'application/json'}, json: async () => value}));
             });
         },
     });
@@ -117,5 +119,15 @@ function fixture(saved) {
         assert.equal(f.download.hidden,!shown);
         assert.match(f.label.textContent,shown ? /możesz wysłać pliki autorom/ : /Kopia na serwerze została usunięta/);
     }
+    // Odpowiedź bez JSON (wygasła sesja, błąd serwera): ponowienia, po dziesiątym z rzędu formularz jest odblokowany;
+    // udane odpytanie zeruje licznik.
+    f = fixture(); f.form.events.submit({preventDefault(){},submitter:f.submit});
+    await f.respond({url:'/programy/zadania/flaky/'});
+    for (let attempt = 1; attempt <= 9; attempt++) { await f.respond(HTML); assert.match(f.label.textContent,/Ponawiam/); await f.tick(); }
+    await f.respond({state:'running',stage:'Skład PDF'}); await f.tick();
+    for (let attempt = 1; attempt <= 9; attempt++) { await f.respond(HTML); assert.equal(f.submit.disabled,true); await f.tick(); }
+    await f.respond(HTML);
+    assert.equal(f.submit.disabled,false); assert.match(f.label.textContent,/nadal jesteś zalogowany/);
+    assert.doesNotMatch(f.label.textContent,/Ponawiam/);
     console.log('Program jobs JS: progress, cancellation, early cancellation, reload, confirmation, download, change summary, removed images, replacements, program notes, split mailing OK');
 })().catch(error => { console.error(error); process.exitCode = 1; });

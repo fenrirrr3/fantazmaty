@@ -2,9 +2,9 @@
 {% block title %}Moje zgłoszenie | {{ edition }}{% endblock %}
 {% block lead %}<p class="page-description">Zgłoszenie: {{ entry.full_name }} ({{ entry.email }})</p>{% endblock %}
 {% block content %}
-<section class="card mikolajki-card">
+<section class="details-card mikolajki-card">
     <h2>Status</h2>
-    <p class="mikolajki-status"><span class="badge">{{ entry.status_label }}</span></p>
+    <p><span class="badge">{{ entry.status_label }}</span></p>
     {% if not entry.confirmed_at %}
         <p>Zgłoszenie nie jest jeszcze potwierdzone – kliknij link z wiadomości o zgłoszeniu. Bez potwierdzenia nie weźmiesz udziału w losowaniu.</p>
         {% if open %}<form method="post">{% csrf_token %}<button class="secondary-button" name="action" value="resend">Wyślij link ponownie</button></form>{% endif %}
@@ -19,12 +19,12 @@
     {% endif %}
 </section>
 {% if entry.recipient_id %}
-<section class="card mikolajki-card" aria-labelledby="mikolajki-letter-title">
+<section class="details-card mikolajki-card" aria-labelledby="mikolajki-letter-title">
     <h2 id="mikolajki-letter-title">List Twojej pary</h2>
     <div class="mikolajki-letter">{{ entry.recipient.letter|linebreaks }}</div>
 </section>
 {% endif %}
-<section class="card mikolajki-card" aria-labelledby="mikolajki-data-title">
+<section class="details-card mikolajki-card" aria-labelledby="mikolajki-data-title">
     <h2 id="mikolajki-data-title">Moje dane i list</h2>
     {% if open %}
     <form method="post" class="mikolajki-form">{% csrf_token %}

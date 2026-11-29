@@ -11,7 +11,7 @@ from django.utils.html import format_html
 
 from authors.admin import SuperuserOnlyAdminMixin
 from core.admin_access import SingleRecordAdminMixin
-from core.models import OptionalModules
+from core.models import OptionalModules, ThemeSettings
 from core.site_catalog import cms_source
 from core.site_models import (SiteCatalogAnthology, SiteCatalogStory, SiteListenAnthology, SiteListenRecording,
                               SiteTeamGroup, SiteTeamSection, SiteTeamSettings)
@@ -50,17 +50,27 @@ class SiteTeamSectionAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
         return super().get_queryset(request).prefetch_related('groups')
 
 
-@admin.register(OptionalModules)
-class OptionalModulesAdmin(SingleRecordAdminMixin, SuperuserOnlyAdminMixin, admin.ModelAdmin):
-    """Jeden rekord: lista od razu otwiera jego edycję (rekord powstaje przy pierwszym wejściu)."""
-    fields = ('secret_santa',)
+class SingleRecordRedirectMixin(SingleRecordAdminMixin):
+    """Jeden rekord (pk=1): lista od razu otwiera jego edycję (rekord powstaje przy pierwszym wejściu)."""
 
     def changelist_view(self, request, extra_context=None):
         from django.shortcuts import redirect
         if not self.has_change_permission(request):
             return super().changelist_view(request, extra_context)
-        record, _ = OptionalModules.objects.get_or_create(pk=1)
-        return redirect(reverse('admin:core_optionalmodules_change', args=[record.pk]))
+        record, _ = self.model.objects.get_or_create(pk=1)
+        opts = self.model._meta
+        return redirect(reverse(f'admin:{opts.app_label}_{opts.model_name}_change', args=[record.pk]))
+
+
+@admin.register(OptionalModules)
+class OptionalModulesAdmin(SingleRecordRedirectMixin, SuperuserOnlyAdminMixin, admin.ModelAdmin):
+    fields = ('secret_santa',)
+
+
+@admin.register(ThemeSettings)
+class ThemeSettingsAdmin(SingleRecordRedirectMixin, SuperuserOnlyAdminMixin, admin.ModelAdmin):
+    """Widoczność przycisków motywów sezonowych; wyłączony motyw zostaje w CSS na kolejny sezon."""
+    fields = ('autumn', 'christmas', 'frost')
 
 
 @admin.register(SiteTeamSettings)

@@ -31,7 +31,7 @@
 <button class="secondary-button" name="action" value="ignore" {% if not result.rows %}disabled{% endif %}>Ignoruj zaznaczone</button>
 {% if ignored_shown %}<button class="secondary-button" name="action" value="unignore" {% if not result.rows %}disabled{% endif %}>Przywróć zaznaczone</button>{% endif %}
 </div>
-<div class="panel program-progress mailbox-progress" data-mailbox-progress-box hidden><p role="status" aria-live="polite" data-mailbox-progress-label></p><progress aria-label="Postęp pobierania zgłoszeń"></progress></div>
+<div class="panel mailbox-progress" data-mailbox-progress-box hidden><p role="status" aria-live="polite" data-mailbox-progress-label></p><progress aria-label="Postęp pobierania zgłoszeń"></progress></div>
 </div>
 {% if result %}
 <section class="panel is-muted recruitment-preview-panel mailbox-preview-panel" aria-label="Treść zaznaczonej wiadomości" aria-busy="false" data-mail-preview>
@@ -41,10 +41,10 @@
 <div class="table-container"><table data-email-mailbox="true" data-pagination="off" class="mailbox-import-table"><thead><tr><th><input type="checkbox" data-select-table="uids" aria-label="Zaznacz wszystkie wiadomości"></th><th>Data wiadomości</th><th>Nadawca (odpowiedź do)</th><th>Temat</th><th>Pobrano</th></tr></thead><tbody>
 {% for row in result.rows %}<tr{% if row.blacklisted %} class="mailbox-blacklisted-row"{% endif %}><td><input type="checkbox" name="uids" value="{{ row.uid }}" {% if row.uid in selected %}checked{% endif %} aria-label="Wybierz {{ row.subject }}"></td><td>{{ row.date|default:'–' }}</td><td><div>{{ row.sender|default:'–' }}{% if row.blacklisted %}{% include "core/includes/mailbox_blacklist_choice.html" with uid=row.uid choice=row.blacklist_choice form_id="" %}{% endif %}</div></td><td class="recruitment-subject"><button class="recruitment-subject-button" type="submit" name="preview_uid" value="{{ row.uid }}" data-preview-uid="{{ row.uid }}">{{ row.subject|default:'(bez tematu)' }}</button></td><td>{{ row.downloaded|yesno:'Tak,Nie' }}{% if row.ignored %} <span class="badge mailbox-ignored-badge">Ignorowana</span>{% endif %}</td></tr>{% empty %}<tr><td colspan="5">Brak wiadomości do wyświetlenia.</td></tr>{% endfor %}
 </tbody></table></div>
-<div class="pagination-bar"><div class="pagination-links actions">
+<div class="actions">
 {% if result.previous_cursor %}<button class="secondary-button" name="cursor" value="{{ result.previous_cursor }}">← Nowsze</button>{% endif %}
 {% if result.next_cursor %}<button class="secondary-button" name="cursor" value="{{ result.next_cursor }}">Starsze →</button>{% endif %}
-</div></div>
+</div>
 {% endif %}
 </form>
 {% endif %}
@@ -76,7 +76,7 @@
 <label class="mailbox-option"><input type="checkbox" name="approve" required><span>Sprawdziłem dane i ostrzeżenia. Potwierdzam zapis zgłoszeń i pobranie plików.</span></label>
 </div>
 <button class="primary-button" name="action" value="confirm" data-mailbox-progress>Zapisz zgłoszenia i pobierz ZIP</button>
-<div class="panel program-progress mailbox-progress" data-mailbox-progress-box hidden><p role="status" aria-live="polite" data-mailbox-progress-label></p><progress aria-label="Postęp pobierania zgłoszeń"></progress></div>
+<div class="panel mailbox-progress" data-mailbox-progress-box hidden><p role="status" aria-live="polite" data-mailbox-progress-label></p><progress aria-label="Postęp pobierania zgłoszeń"></progress></div>
 </form>
 {% endif %}
 {% endif %}

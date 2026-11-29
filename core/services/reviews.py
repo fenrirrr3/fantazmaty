@@ -37,6 +37,13 @@ READING_BLOCKED_MESSAGE = (
 
 class ReviewReadingBlocked(ValidationError):
     """Odmowa pobrania do recenzji; komunikat nie zawiera danych autora."""
+
+
+OWN_SUBMISSION_MESSAGE = "Nie możesz pobrać do recenzji własnego zgłoszenia – zgłoszenie nadesłano spod adresu e-mail twojego konta."
+
+
+class ReviewOwnSubmission(ValidationError):
+    """Odmowa pobrania własnego zgłoszenia; komunikat bez danych innych osób, więc można go pokazać wprost."""
 OPEN_STATUSES = frozenset(
     {
         Review.Status.NEW,
@@ -162,6 +169,10 @@ def assign_reviewer(*, user, review_id):
 
     if review.reading_blocked:
         raise ReviewReadingBlocked(READING_BLOCKED_MESSAGE)
+
+    # Autor nadesłanego tekstu (ten sam adres e-mail w koncie i zgłoszeniu) nie recenzuje własnego tekstu.
+    if review.submitted_by(user):
+        raise ReviewOwnSubmission(OWN_SUBMISSION_MESSAGE)
 
     occupied_positions = {
         assignment.position

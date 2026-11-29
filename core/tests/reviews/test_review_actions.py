@@ -181,8 +181,10 @@ class ReviewPageActionTests(ReviewFixtures):
         self.assertTrue(page.context['author_has_contract'])
         self.assertEqual(page.context['copy_profile_phone'], '111')
         self.assertTrue(page.context['copy_phone_differs'])
-        with self.assertNumQueries(12):
-            # Dopasowany profil autora pobierany raz (bez drugiego zapytania o ten sam rekord).
+        with self.assertNumQueries(14):
+            # Dopasowany profil autora pobierany raz (bez drugiego zapytania o ten sam rekord);
+            # jedno zapytanie sprawdza, czy zgłoszenie nadesłano spod adresu konta (superuser może je wziąć),
+            # jedno pobiera przyciski motywów sezonowych w stopce.
             self.client.get(self.detail_url())
         Author.objects.filter(pk=author.pk).update(last_name='Inny')
         self.assertFalse(self.client.get(self.detail_url()).context['matching_author'])

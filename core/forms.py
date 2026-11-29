@@ -187,9 +187,6 @@ class VacationForm(forms.ModelForm):
                     "step": "1",
                 },
             ),
-            "until_revoked": forms.CheckboxInput(
-                attrs={"class": "vacation-checkbox"}
-            ),
         }
         help_texts = {
             "end_date": "",
@@ -287,7 +284,6 @@ class ReviewerOpinionForm(NormalizedFormMixin, forms.Form):
                 if value != ReviewAssignment.Opinion.READING
             ],
         ),
-        widget=forms.Select(attrs={"class": "review-opinion-select"}),
     )
     notes = forms.CharField(
         label="Uwagi / treść recenzji",
@@ -329,9 +325,6 @@ class TextNoteForm(forms.ModelForm):
             "content": textarea_widget(
                 "general-notes-input",
                 placeholder="Wpisz notatkę dotyczącą tekstu...",
-            ),
-            "is_important": forms.CheckboxInput(
-                attrs={"class": "important-note-checkbox"}
             ),
         }
 
@@ -376,9 +369,6 @@ class AuthorNotificationForm(forms.Form):
     author_notified = forms.BooleanField(
         label="Autor został powiadomiony o decyzji",
         required=False,
-        widget=forms.CheckboxInput(
-            attrs={"class": "author-notified-checkbox"}
-        ),
     )
     author_notified_at = forms.DateField(
         label="Data powiadomienia autora",
@@ -455,7 +445,6 @@ class ReviewBulkImportForm(forms.Form):
         label="Antologia",
         queryset=frontend_scope(Anthology.objects).filter(is_novel=False).filter(status=Anthology.Status.IN_PREPARATION).order_by("title", "pk"),
         empty_label="Wybierz antologię",
-        widget=forms.Select(attrs={"class": "filter-select"}),
     )
     records = forms.CharField(
         label="Zgłoszenia",
@@ -630,7 +619,6 @@ class GlobalSearchForm(forms.Form):
         max_length=255,
         widget=forms.TextInput(
             attrs={"type": "search",
-                "class": "global-search-input",
                 "placeholder": "Tytuł, antologia lub osoba z zespołu",
                 "autocomplete": "off",
                 "enterkeyhint": "search",
@@ -654,7 +642,6 @@ class PeopleFilterForm(forms.Form):
         required=False,
         widget=forms.TextInput(
             attrs={"type": "search",
-                "class": "filter-input",
                 "placeholder": "Imię, nazwisko lub e-mail",
             }
         ),

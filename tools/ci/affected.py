@@ -65,6 +65,7 @@ RULES: tuple[Rule, ...] = (
                                    "illustrations/tests/**"), TESTS),
     Rule("wspólne pomocniki testów", ("fantazmaty/testing/**", "core/tests/__init__.py"), FULL),
     # Obszary o wyraźnej granicy.
+    Rule("Mikołajki – arkusz", ("core/static/core/mikolajki.css",), AREA, ("core.tests.mikolajki",) + UI),
     Rule("CSS", ("core/static/core/*.css", ".stylelintrc.json"), AREA, UI),
     Rule("programy dokumentów – skrypty", ("core/static/core/program-*.js", "core/static/core/odkurzacz.js"),
          AREA, PROGRAMS + UI),
@@ -96,6 +97,7 @@ RULES: tuple[Rule, ...] = (
                                                     "fantazmaty/*_settings.py", "requirements*.txt"), MYSQL),
     # Szersze obszary (po regułach bazy, żeby modele i migracje poszły na MySQL).
     Rule("ilustracje", ("illustrations/**",), AREA, ("illustrations",) + UI),
+    Rule("Mikołajki", ("mikolajki/**",), AREA, ("core.tests.mikolajki", "core.tests.security") + UI),
 )
 UNKNOWN = "nierozpoznane → pełna suita"
 

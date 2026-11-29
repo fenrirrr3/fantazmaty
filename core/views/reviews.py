@@ -50,6 +50,7 @@ from core.services.reviews import (
     unassign_reviewer as unassign_reviewer_service,
     unblock_review_reading as unblock_review_reading_service,
     review_names_author,
+    ReviewOwnSubmission,
     ReviewReadingBlocked,
 )
 from texts.models import Review, ReviewAssignment, Reviewers
@@ -179,6 +180,15 @@ def _render_review_detail(
     )
     has_free_slot = len(assignments) < ReviewAssignment.MAX_REVIEWERS
     reading_blocked = not is_locked and review.reading_blocked
+    could_take = (
+        can_self_assign_reviews(request.user)
+        and not is_locked
+        and own_assignment is None
+        and has_free_slot
+        and not reading_blocked
+    )
+    # Autor zgłoszenia (ten sam e-mail w koncie i zgłoszeniu) zamiast „Biorę” widzi wyjaśnienie.
+    own_submission = could_take and review.submitted_by(request.user)
     blocking_opinion = None
     if reading_blocked:
         blocking = max((item for item in assignments if item.opinion == Reviewers.Opinion.NOT_READ),
@@ -241,13 +251,8 @@ def _render_review_detail(
                 or ""
             ),
             "is_review_locked": is_locked,
-            "can_self_assign_review": (
-                can_self_assign_reviews(request.user)
-                and not is_locked
-                and own_assignment is None
-                and has_free_slot
-                and not reading_blocked
-            ),
+            "can_self_assign_review": could_take and not own_submission,
+            "own_submission": own_submission,
             "reading_blocked": reading_blocked,
             "blocking_opinion": blocking_opinion,
             "can_unblock_reading": reading_blocked and decision_access,
@@ -469,7 +474,7 @@ def assign_reviewer(request, review_id):
             user=request.user,
             review_id=review.pk,
         )
-    except ReviewReadingBlocked as error:
+    except (ReviewReadingBlocked, ReviewOwnSubmission) as error:
         messages.error(request, " ".join(error.messages))
     except ValidationError as error:
         messages.error(

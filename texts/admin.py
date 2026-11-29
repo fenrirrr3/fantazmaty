@@ -969,6 +969,11 @@ class ReviewAssignmentAdminForm(forms.ModelForm):
                     "Recenzent musi należeć do aktywnego zespołu."
                 )
 
+            if self.instance.review_id and self.instance.review.submitted_by(user):
+                raise forms.ValidationError(
+                    "Autor zgłoszenia (ten sam adres e-mail w koncie i zgłoszeniu) nie może go recenzować."
+                )
+
         if (
             not self.instance._state.adding
             and user_changed

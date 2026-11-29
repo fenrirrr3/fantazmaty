@@ -4,7 +4,7 @@ from ipaddress import ip_address
 
 from django.conf import settings
 from django.core import signing
-from django.core.mail import send_mail
+from django.core.mail import get_connection, send_mail
 from django.db import transaction
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -89,14 +89,13 @@ def entry_from_token(token):
     return Entry.objects.filter(pk=data.get('entry'), code=data.get('code')).select_related('edition').first()
 
 
-def _mail(kind, entry, request, **extra):
+def _mail(kind, entry, request, *, connection=None, **extra):
     """Wiadomość z szablonów mikolajki/email/<kind>_subject.txt i <kind>.txt do uczestnika `entry`."""
-    context = {'entry': entry, 'edition': entry.edition, 'page_url': request.build_absolute_uri(
-        reverse('mikolajki:secret_santa')), 'entry_url': request.build_absolute_uri(
-        reverse('mikolajki:secret_santa_entry')), **extra}
+    context = {'entry': entry, 'edition': entry.edition,
+               'entry_url': request.build_absolute_uri(reverse('mikolajki:secret_santa_entry')), **extra}
     subject = render_to_string(f'mikolajki/email/{kind}_subject.txt', context).strip()
     body = render_to_string(f'mikolajki/email/{kind}.txt', context)
-    send_mail(subject, body, None, [entry.email])
+    send_mail(subject, body, None, [entry.email], connection=connection)
 
 
 def send_signup(entry, request):
@@ -115,14 +114,14 @@ def send_summary(entry, request, *, changed=False):
     _mail('summary', entry, request, changed=changed)
 
 
-def send_letter(entry, request):
+def send_letter(entry, request, connection=None):
     """List wylosowanej pary (tylko list, bez danych do wysyłki)."""
-    _mail('letter', entry, request, letter=entry.recipient.letter)
+    _mail('letter', entry, request, connection=connection, letter=entry.recipient.letter)
 
 
-def send_address(entry, request):
+def send_address(entry, request, connection=None):
     """Dane do wysyłki paczki dla wylosowanej pary."""
-    _mail('address', entry, request, recipient=entry.recipient)
+    _mail('address', entry, request, connection=connection, recipient=entry.recipient)
 
 
 def draw(edition):
@@ -155,13 +154,16 @@ def draw(edition):
 def send_letters(edition, request):
     """Listy par do wszystkich rozlosowanych, którym jeszcze ich nie wysłano; zwraca (wysłane, błędy)."""
     sent, failed = 0, []
-    for entry in Entry.objects.filter(edition=edition, recipient__isnull=False, letter_sent_at__isnull=True) \
-            .select_related('recipient', 'edition'):
-        try:
-            send_letter(entry, request)
-        except Exception:  # noqa: BLE001 – błąd serwera pocztowego: zgłoszenie zostaje do ponownej wysyłki
-            failed.append(entry)
-            continue
-        Entry.objects.filter(pk=entry.pk).update(letter_sent_at=timezone.now())
-        sent += 1
+    entries = Entry.objects.filter(edition=edition, recipient__isnull=False, letter_sent_at__isnull=True) \
+        .select_related('recipient', 'edition')
+    # Jedno połączenie z serwerem pocztowym na całą wysyłkę zamiast osobnego na każdy list.
+    with get_connection() as connection:
+        for entry in entries:
+            try:
+                send_letter(entry, request, connection)
+            except Exception:  # noqa: BLE001 – błąd serwera pocztowego: zgłoszenie zostaje do ponownej wysyłki
+                failed.append(entry)
+                continue
+            Entry.objects.filter(pk=entry.pk).update(letter_sent_at=timezone.now())
+            sent += 1
     return sent, failed

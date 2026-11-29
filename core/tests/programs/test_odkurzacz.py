@@ -573,7 +573,7 @@ class CleanerR7Tests(SimpleTestCase):
                 self.assertEqual(len(Document(result).element.xpath('//w:br[@w:type="page"]')), 2)
 
 
-@tag('slow', 'docx')
+@tag('docx')
 class OdkurzaczPageTests(IsolatedProgramDirsMixin, TestCase):
     @classmethod
     def setUpTestData(cls):

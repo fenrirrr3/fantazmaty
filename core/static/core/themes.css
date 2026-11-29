@@ -1,6 +1,7 @@
 /*
- * Kolory motywów: jasny (domyślny), ciemny i jesienny, oraz palety ról.
- * Skale (odstępy, typografia, zaokrąglenia, cienie) są w tokens.css.
+ * Kolory motywów: jasny (domyślny), ciemny i sezonowe (jesienny, świąteczne), oraz palety ról.
+ * Przyciski motywów sezonowych włącza panel (Ustawienia → Motywy kolorystyczne, core/themes.py);
+ * wyłączony motyw zostaje tutaj na kolejny sezon. Skale (odstępy, typografia, zaokrąglenia, cienie) są w tokens.css.
  */
 /* Motyw jasny (domyślny): grafit, neutralne szarości i niebieski akcent. */
 :root {
@@ -89,6 +90,8 @@
     --sidebar-link-bg: var(--surface-alt); --sidebar-link-ring: var(--border);
     --table-header-fg: var(--text);
     --badge-neutral-bg: var(--table-header); --badge-neutral-fg: var(--muted);
+    --success-border: var(--success); --warning-border: var(--warning); --primary-border: var(--primary);
+    --warning-accent: var(--warning);
     --accent: #c4b5fd; --accent-hover: #ede9fe; --on-accent: #1e1240;
 }
 
@@ -109,13 +112,67 @@
     --warning: #71500c; --warning-light: #fff0c9;
     --header-muted: #eddbc4; --header-hover: #70472d; --header-accent: #f5c48c;
     --header-control-border: #b8956f;
-    --primary-border: #e2bc93;
+    --primary-border: #e2bc93; --success-border: #c9d9b0; --warning-border: #ebd39a; --warning-accent: #a4720f;
     --badge-neutral-bg: #efe3d0; --badge-neutral-fg: #67513d;
     --sidebar-heading-bg: var(--table-header); --sidebar-heading-fg: var(--header);
     --sidebar-link-bg: var(--surface-alt); --sidebar-link-ring: var(--border);
     --table-header-fg: #5a4330;
     --selection-bg: #f9e4c8; --selection-fg: #382c22;
     --accent: #0f6b5f; --accent-hover: #0a4a42; --on-accent: #ffffff;
+}
+
+/* Świąteczny „Choinka”: świerkowy pasek ze złotym akcentem, żurawinowe przyciski, kremowe tło.
+   Czerwień błędów przesunięta w stronę cegły, żeby nie myliła się z przyciskami głównymi. */
+:root[data-theme="christmas"] {
+    color-scheme: light;
+    --background: #efe8dd; --surface: #fffdf8; --surface-alt: #f8f1e6;
+    --surface-hover: #f8e7e4; --border: #e0d2c2; --border-strong: #b8a189;
+    --text: #2b2421; --muted: #5e5149; --primary: #9c1c2e;
+    --on-primary: #ffffff; --primary-dark: #7a1523; --primary-light: #fbe7e7;
+    --header: #173d2d; --table-header: #f2e8d9; --focus-ring: #9c1c2e;
+    --control-border: #a8917a;
+    --success: #1e6342; --success-light: #e8f3ea;
+    --success-action: #1e6342; --success-action-hover: #154a31;
+    --success-action-border: #1e6342; --on-success: #ffffff;
+    --danger: #b4401a; --danger-dark: #8c3013; --danger-light: #fdeee6;
+    --danger-border: #eac2ae; --danger-hover: #f9dccd;
+    --warning: #765300; --warning-light: #fdf2d4;
+    --header-muted: #c5dacd; --header-hover: #245540; --header-accent: #f2c46d;
+    --header-control-border: #5f8a74;
+    --primary-border: #e9b9bf; --success-border: #bcd8c3; --warning-border: #e9d39b; --warning-accent: #a77a0e;
+    --badge-neutral-bg: #f2e8d9; --badge-neutral-fg: #5e5149;
+    --sidebar-heading-bg: var(--table-header); --sidebar-heading-fg: var(--header);
+    --sidebar-link-bg: var(--surface-alt); --sidebar-link-ring: var(--border);
+    --table-header-fg: #5a4636;
+    --selection-bg: #fbe7e7; --selection-fg: #2b2421;
+    --accent: #8a6408; --accent-hover: #6b4e06; --on-accent: #ffffff;
+}
+
+/* Świąteczny „Szron”: pasek w kolorze wina ze złotym akcentem, świerkowe przyciski, chłodne tło.
+   Zieleń „sukcesu” lekko oliwkowa, żeby odróżniała się od przycisków głównych. */
+:root[data-theme="frost"] {
+    color-scheme: light;
+    --background: #e3ebe5; --surface: #fbfdfb; --surface-alt: #f1f6f2;
+    --surface-hover: #e5f0e8; --border: #d2ded6; --border-strong: #9fb3a6;
+    --text: #1f2a24; --muted: #4f5f56; --primary: #1b5e43;
+    --on-primary: #ffffff; --primary-dark: #134733; --primary-light: #e3f1e8;
+    --header: #6d1420; --table-header: #e8f0ea; --focus-ring: #1b5e43;
+    --control-border: #87998d;
+    --success: #2c6418; --success-light: #ecf4e4;
+    --success-action: #2c6418; --success-action-hover: #1f4a10;
+    --success-action-border: #2c6418; --on-success: #ffffff;
+    --danger: #b12b36; --danger-dark: #90212b; --danger-light: #fff0f1;
+    --danger-border: #e6bfc3; --danger-hover: #fbdfe2;
+    --header-muted: #f0cfd2; --header-hover: #8a2030; --header-accent: #f4c86a;
+    --header-control-border: #b46a74;
+    --primary-border: #b3d3bf; --success-border: #c4dab5; --warning-border: #e9d39b; --warning-accent: #a77a0e;
+    --warning: #765300; --warning-light: #fdf2d4;
+    --badge-neutral-bg: #e8f0ea; --badge-neutral-fg: #4f5f56;
+    --sidebar-heading-bg: var(--table-header); --sidebar-heading-fg: var(--header);
+    --sidebar-link-bg: var(--surface-alt); --sidebar-link-ring: var(--border);
+    --table-header-fg: #38483f;
+    --selection-bg: #e3f1e8; --selection-fg: #1f2a24;
+    --accent: #8a6408; --accent-hover: #6b4e06; --on-accent: #ffffff;
 }
 
 /* Palety ról i etapów: element z data-palette dostaje parę kolorów. */
@@ -127,6 +184,7 @@
 [data-palette="ready-for-editing"] { --palette-bg: var(--ready-edit-bg); --palette-fg: var(--ready-edit-fg); }
 [data-palette="withdrawn"] { --palette-bg: var(--danger-light); --palette-fg: var(--danger-dark); }
 [data-palette="reviewer"] { --palette-bg: var(--reviewer-bg); --palette-fg: var(--reviewer-fg); }
+[data-palette="reading"] { --palette-bg: var(--reading-bg); --palette-fg: var(--reading-fg); }
 [data-palette="reviewed"] { --palette-bg: var(--reviewed-bg); --palette-fg: var(--reviewed-fg); }
 [data-palette="coordinator"] { --palette-bg: var(--coordinator-bg); --palette-fg: var(--coordinator-fg); }
 [data-palette="right-hand"] { --palette-bg: var(--right-hand-bg); --palette-fg: var(--right-hand-fg); }
@@ -192,6 +250,26 @@
         --emperor-bg: #fff;
         --emperor-bg-end: #fff;
         --emperor-fg: #000;
+        --right-hand-bg: #fff;
+        --right-hand-fg: #000;
+        --illustrator-bg: #fff;
+        --illustrator-fg: #000;
+        --designer-bg: #fff;
+        --designer-fg: #000;
+        --narrator-bg: #fff;
+        --narrator-fg: #000;
+        --typesetter-bg: #fff;
+        --typesetter-fg: #000;
+        --sound-engineer-bg: #fff;
+        --sound-engineer-fg: #000;
+        --social-media-bg: #fff;
+        --social-media-fg: #000;
+        --badge-neutral-bg: #fff;
+        --badge-neutral-fg: #000;
+        --primary-border: #aaa;
+        --success-border: #aaa;
+        --warning-border: #aaa;
+        --warning-accent: #000;
     }
     :where(:root[data-theme]) :where(p,label,input,textarea,select,.detail-link,.text-title-link),
     :root[data-theme] thead th {

@@ -11,6 +11,7 @@
     <title>{% block title %}Fantazmaty CMS{% endblock %}</title>
     <link rel="icon" type="image/svg+xml" href="{% static 'core/favicon-white.svg' %}">
 
+    <meta name="fantazmaty-themes" content="{% for theme in seasonal_themes %}{{ theme.slug }} {% endfor %}">
     <script src="{% static 'core/theme.js' %}"></script>
     {% include 'core/includes/stylesheets.html' %}
     {% block extra_css %}{% endblock %}
@@ -93,7 +94,9 @@
             <span>Fantazmaty CMS</span>
             <div class="theme-buttons" role="group" aria-label="Motyw strony">
             <button type="button" class="secondary-button" data-theme-toggle>Ciemny motyw</button>
-            <button type="button" class="secondary-button" data-theme-autumn aria-pressed="false">Motyw Jesieniara</button>
+            {% for theme in seasonal_themes %}
+            <button type="button" class="secondary-button" data-theme-option="{{ theme.slug }}" data-theme-color="{{ theme.header_color }}" aria-pressed="false">{{ theme.label }}</button>
+            {% endfor %}
             </div>
             <span>{% now "Y" %}</span>
         </div>

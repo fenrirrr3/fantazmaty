@@ -94,9 +94,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!submits.length) {
             const button = document.createElement('button'); button.type = 'submit'; button.className = 'primary-button'; button.textContent = 'Filtruj'; form.append(button);
         }
-        form.addEventListener('change', () => clearTimeout(timer));
+        // Zmiana innego pola (lista, pole wyboru) odwołuje zaplanowaną wysyłkę; opuszczenie pola tekstowego (Tab) – nie.
+        const textField = 'input[type="search"], input[type="text"], input:not([type])';
+        form.addEventListener('change', event => { if (!event.target.matches(textField)) clearTimeout(timer); });
         form.addEventListener('input', event => {
-            if (!event.target.matches('input[type="search"], input[type="text"], input:not([type])')) return;
+            if (!event.target.matches(textField)) return;
             clearTimeout(timer);
             if (!event.isComposing && !form.querySelector('select, .checkbox-dropdown')) timer = setTimeout(() => submit(event.target), 1200);
         });
@@ -929,7 +931,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const summary = dropdown.querySelector('[data-checkbox-summary]');
         const update = () => {
             const count = inputs.filter(input => input.checked).length;
-            summary.textContent = count ? `Wybrano: ${count}` : (dropdown.dataset.emptyLabel || 'Wszystkie etapy');
+            summary.textContent = count ? `Wybrano: ${count}` : dropdown.dataset.emptyLabel;
         };
         dropdown.addEventListener('change', update);
         dropdown.querySelector('[data-checkbox-clear]')?.addEventListener('click', () => {

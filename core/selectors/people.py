@@ -132,6 +132,7 @@ def profile_assignments(person, *, include_authors):
         .exclude(role__in=IMPORT_ONLY_ROLES)
         .select_related("text", "text__anthology", "text__translation")
         .prefetch_related(
+            "stages",  # numer dodatkowego wykonania (assignment_number) bez zapytania na wiersz
             Prefetch(
                 "text__workflow_stages",
                 queryset=current_stages,

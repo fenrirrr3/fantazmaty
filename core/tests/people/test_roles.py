@@ -66,12 +66,14 @@ class RoleConstantsTests(SimpleTestCase):
 
     def test_groups_are_subsets_of_standard_roles(self):
         """Kolejność wyświetlania i grupy ról zawierają tylko role standardowe, a koordynatorzy działów są rozpoznawani."""
-        for group in ('TEAM_ROLE_ORDER', 'COORDINATOR_ROLES', 'AUDIOBOOK_ROLES'):
+        for group in ('TEAM_ROLE_ORDER', 'AUDIOBOOK_ROLES'):
             with self.subTest(group=group):
                 self.assertLessEqual(set(getattr(roles, group)), set(roles.STANDARD_ROLES))
         self.assertEqual(
             {name for name in roles.STANDARD_ROLES if roles.is_coordinator_role_name(name)},
-            set(roles.COORDINATOR_ROLES),
+            {roles.EDITING_COORDINATOR, roles.AUDIOBOOK_COORDINATOR, roles.VERIFICATION_COORDINATOR,
+             roles.ILLUSTRATION_COORDINATOR, roles.REVIEW_COORDINATOR, roles.PROOFREADING_COORDINATOR,
+             roles.RECRUITMENT_COORDINATOR},
         )
 
     def test_is_coordinator_role_name(self):
