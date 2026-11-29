@@ -31,7 +31,7 @@ class Migration(migrations.Migration):
                     "christmas",
                     models.BooleanField(
                         default=False,
-                        help_text="Świąteczny: świerkowy pasek, żurawinowe przyciski, złote akcenty, kremowe tło.",
+                        help_text="Świąteczny: zielony jak choinka – pasek i przyciski, złote akcenty, czerwone przyciski zewnętrzne.",
                         verbose_name="Motyw Choinka",
                     ),
                 ),
@@ -39,7 +39,7 @@ class Migration(migrations.Migration):
                     "frost",
                     models.BooleanField(
                         default=False,
-                        help_text="Świąteczny: pasek w kolorze wina, świerkowe przyciski, chłodne „oszronione” tło.",
+                        help_text="Świąteczny: lodowy błękit – jasnoniebieski pasek i przyciski, chłodne, oszronione tło.",
                         verbose_name="Motyw Szron",
                     ),
                 ),

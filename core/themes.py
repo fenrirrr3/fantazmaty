@@ -18,8 +18,8 @@ class SeasonalTheme:
 
 SEASONAL_THEMES = (
     SeasonalTheme('autumn', 'Motyw Jesieniara', '#503322'),
-    SeasonalTheme('christmas', 'Motyw Choinka', '#173d2d'),
-    SeasonalTheme('frost', 'Motyw Szron', '#6d1420'),
+    SeasonalTheme('christmas', 'Motyw Choinka', '#0f3d26'),
+    SeasonalTheme('frost', 'Motyw Szron', '#2f5f86'),
 )
 
 

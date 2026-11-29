@@ -121,58 +121,61 @@
     --accent: #0f6b5f; --accent-hover: #0a4a42; --on-accent: #ffffff;
 }
 
-/* Świąteczny „Choinka”: świerkowy pasek ze złotym akcentem, żurawinowe przyciski, kremowe tło.
-   Czerwień błędów przesunięta w stronę cegły, żeby nie myliła się z przyciskami głównymi. */
+/* Świąteczny „Choinka”: igliwie – głęboka zieleń paska i przycisków, jasnozielone tło, złote akcenty
+   na pasku i czerwone „bombki” (przyciski zewnętrzne). Zieleń „sukcesu” oliwkowa, żeby różniła się od przycisków. */
 :root[data-theme="christmas"] {
     color-scheme: light;
-    --background: #efe8dd; --surface: #fffdf8; --surface-alt: #f8f1e6;
-    --surface-hover: #f8e7e4; --border: #e0d2c2; --border-strong: #b8a189;
-    --text: #2b2421; --muted: #5e5149; --primary: #9c1c2e;
-    --on-primary: #ffffff; --primary-dark: #7a1523; --primary-light: #fbe7e7;
-    --header: #173d2d; --table-header: #f2e8d9; --focus-ring: #9c1c2e;
-    --control-border: #a8917a;
-    --success: #1e6342; --success-light: #e8f3ea;
-    --success-action: #1e6342; --success-action-hover: #154a31;
-    --success-action-border: #1e6342; --on-success: #ffffff;
-    --danger: #b4401a; --danger-dark: #8c3013; --danger-light: #fdeee6;
-    --danger-border: #eac2ae; --danger-hover: #f9dccd;
+    --background: #e3ece5; --surface: #fbfdfa; --surface-alt: #f1f6f0;
+    --surface-hover: #e6f0e6; --border: #cfdccf; --border-strong: #97ae9a;
+    --text: #1c2a20; --muted: #4c5f50; --primary: #1a5e3a;
+    --on-primary: #ffffff; --primary-dark: #114629; --primary-light: #e1f0e4;
+    --header: #0f3d26; --table-header: #e7efe6; --focus-ring: #1a5e3a;
+    --control-border: #84998a;
+    --success: #3c6a10; --success-light: #eef5e1;
+    --success-action: #3c6a10; --success-action-hover: #2c4f0b;
+    --success-action-border: #3c6a10; --on-success: #ffffff;
+    --danger: #b3202f; --danger-dark: #8f1724; --danger-light: #fdecee;
+    --danger-border: #ecbcc2; --danger-hover: #f9d9dd;
     --warning: #765300; --warning-light: #fdf2d4;
-    --header-muted: #c5dacd; --header-hover: #245540; --header-accent: #f2c46d;
-    --header-control-border: #5f8a74;
-    --primary-border: #e9b9bf; --success-border: #bcd8c3; --warning-border: #e9d39b; --warning-accent: #a77a0e;
-    --badge-neutral-bg: #f2e8d9; --badge-neutral-fg: #5e5149;
+    --header-muted: #c3dccb; --header-hover: #1c5537; --header-accent: #f2c94c;
+    --header-control-border: #5d8b70;
+    --primary-border: #b5d3bd; --success-border: #cfe0b4; --warning-border: #e9d39b; --warning-accent: #a77a0e;
+    --badge-neutral-bg: #e7efe6; --badge-neutral-fg: #4c5f50;
     --sidebar-heading-bg: var(--table-header); --sidebar-heading-fg: var(--header);
     --sidebar-link-bg: var(--surface-alt); --sidebar-link-ring: var(--border);
-    --table-header-fg: #5a4636;
-    --selection-bg: #fbe7e7; --selection-fg: #2b2421;
-    --accent: #8a6408; --accent-hover: #6b4e06; --on-accent: #ffffff;
+    --table-header-fg: #344a3a;
+    --selection-bg: #e1f0e4; --selection-fg: #1c2a20;
+    --accent: #a51c30; --accent-hover: #7f1524; --on-accent: #ffffff;
+    /* Bombki: tylko ozdoby (girlanda pod paskiem, znak „F”, nagłówki menu), nie tekst – bez wymogu kontrastu. */
+    --ornament-red: #d42a3c; --ornament-gold: #f2c94c; --ornament-blue: #4aa3df;
+    --ornament-silver: #aab6c2; --ornament-purple: #9b6cd1;
 }
 
-/* Świąteczny „Szron”: pasek w kolorze wina ze złotym akcentem, świerkowe przyciski, chłodne tło.
-   Zieleń „sukcesu” lekko oliwkowa, żeby odróżniała się od przycisków głównych. */
+/* Świąteczny „Szron”: lodowy błękit – jasnoniebieski pasek ze srebrzystym akcentem, błękitne przyciski,
+   chłodne tło; lawendowe przyciski zewnętrzne. Jaśniejszy i chłodniejszy od granatu motywu jasnego. */
 :root[data-theme="frost"] {
     color-scheme: light;
-    --background: #e3ebe5; --surface: #fbfdfb; --surface-alt: #f1f6f2;
-    --surface-hover: #e5f0e8; --border: #d2ded6; --border-strong: #9fb3a6;
-    --text: #1f2a24; --muted: #4f5f56; --primary: #1b5e43;
-    --on-primary: #ffffff; --primary-dark: #134733; --primary-light: #e3f1e8;
-    --header: #6d1420; --table-header: #e8f0ea; --focus-ring: #1b5e43;
-    --control-border: #87998d;
-    --success: #2c6418; --success-light: #ecf4e4;
-    --success-action: #2c6418; --success-action-hover: #1f4a10;
-    --success-action-border: #2c6418; --on-success: #ffffff;
+    --background: #e3ecf4; --surface: #fbfdff; --surface-alt: #f1f6fb;
+    --surface-hover: #e4eef8; --border: #d0dce8; --border-strong: #9cb2c8;
+    --text: #1a2836; --muted: #4a5d70; --primary: #1b6896;
+    --on-primary: #ffffff; --primary-dark: #134f73; --primary-light: #e0eef8;
+    --header: #2f5f86; --table-header: #e6eef6; --focus-ring: #1b6896;
+    --control-border: #8299b0;
+    --success: #176643; --success-light: #eaf6ef;
+    --success-action: #176643; --success-action-hover: #104c32;
+    --success-action-border: #176643; --on-success: #ffffff;
     --danger: #b12b36; --danger-dark: #90212b; --danger-light: #fff0f1;
     --danger-border: #e6bfc3; --danger-hover: #fbdfe2;
-    --header-muted: #f0cfd2; --header-hover: #8a2030; --header-accent: #f4c86a;
-    --header-control-border: #b46a74;
-    --primary-border: #b3d3bf; --success-border: #c4dab5; --warning-border: #e9d39b; --warning-accent: #a77a0e;
-    --warning: #765300; --warning-light: #fdf2d4;
-    --badge-neutral-bg: #e8f0ea; --badge-neutral-fg: #4f5f56;
+    --warning: #775400; --warning-light: #fff6dd;
+    --header-muted: #d3e4f3; --header-hover: #3e729b; --header-accent: #e8f3ff;
+    --header-control-border: #7fa3c4;
+    --primary-border: #b8d4ea; --success-border: #bcdcc8; --warning-border: #ead8a7; --warning-accent: #bf8d20;
+    --badge-neutral-bg: #e6eef6; --badge-neutral-fg: #4a5d70;
     --sidebar-heading-bg: var(--table-header); --sidebar-heading-fg: var(--header);
     --sidebar-link-bg: var(--surface-alt); --sidebar-link-ring: var(--border);
-    --table-header-fg: #38483f;
-    --selection-bg: #e3f1e8; --selection-fg: #1f2a24;
-    --accent: #8a6408; --accent-hover: #6b4e06; --on-accent: #ffffff;
+    --table-header-fg: #3a5068;
+    --selection-bg: #d7e9f7; --selection-fg: #1a2836;
+    --accent: #5a4a9c; --accent-hover: #43377a; --on-accent: #ffffff;
 }
 
 /* Palety ról i etapów: element z data-palette dostaje parę kolorów. */
@@ -201,8 +204,40 @@
 :where(:root[data-theme="dark"]) :where(label, input, textarea, select, .detail-link, .text-title-link) { color: var(--text); }
 :root[data-theme="dark"] .brand-text small { color: var(--text); }
 
+/* Choinka: girlanda bombek pod paskiem (złota nitka i pięć kolorów), bombka ze złotym oczkiem zamiast „F”
+   i kolorowe znaczniki nagłówków menu. Ozdoby nie przechwytują kliknięć i znikają na wydruku. */
+:root[data-theme="christmas"] .site-header::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    height: 12px;
+    background:
+        radial-gradient(circle at 12px 7px, var(--ornament-red) 3.5px, transparent 4px) 0 0 / 120px 12px repeat-x,
+        radial-gradient(circle at 36px 7px, var(--ornament-gold) 3.5px, transparent 4px) 0 0 / 120px 12px repeat-x,
+        radial-gradient(circle at 60px 7px, var(--ornament-blue) 3.5px, transparent 4px) 0 0 / 120px 12px repeat-x,
+        radial-gradient(circle at 84px 7px, var(--ornament-silver) 3.5px, transparent 4px) 0 0 / 120px 12px repeat-x,
+        radial-gradient(circle at 108px 7px, var(--ornament-purple) 3.5px, transparent 4px) 0 0 / 120px 12px repeat-x,
+        linear-gradient(var(--ornament-gold), var(--ornament-gold)) 0 1px / 100% 1px no-repeat;
+    pointer-events: none;
+}
+:root[data-theme="christmas"] .brand-mark {
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ef6b78, var(--ornament-red) 55%, #9e1626);
+    box-shadow: 0 0 0 2px var(--ornament-gold);
+    color: #ffffff;
+}
+/* „Konto” (poza przewijaną listą) dostaje czerwoną bombkę, sekcje menu kolejne kolory. */
+:root[data-theme="christmas"] .site-sidebar .sidebar-heading { border-left-color: var(--ornament-red); }
+:root[data-theme="christmas"] .sidebar-scroll .sidebar-section:nth-child(5n + 1) .sidebar-heading { border-left-color: var(--ornament-gold); }
+:root[data-theme="christmas"] .sidebar-scroll .sidebar-section:nth-child(5n + 2) .sidebar-heading { border-left-color: var(--ornament-blue); }
+:root[data-theme="christmas"] .sidebar-scroll .sidebar-section:nth-child(5n + 3) .sidebar-heading { border-left-color: var(--ornament-purple); }
+:root[data-theme="christmas"] .sidebar-scroll .sidebar-section:nth-child(5n + 4) .sidebar-heading { border-left-color: var(--ornament-silver); }
+
 /* Wydruk: czarno-biała paleta i ciaśniejsze tabele. */
 @media print {
+    :root[data-theme] .site-header::after { display: none; }
     :root,
     :root[data-theme] {
         --cell-padding-block: var(--space-1);

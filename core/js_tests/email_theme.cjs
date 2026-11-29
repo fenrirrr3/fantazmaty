@@ -27,7 +27,7 @@ function themeFixture(saved, {blocked = false, enabled = 'autumn christmas frost
     function button(dataset = {}) {
         return {dataset, events: {}, attrs: {}, addEventListener(n, fn) { this.events[n] = fn; }, setAttribute(n, v) { this.attrs[n] = v; }};
     }
-    const colors = {autumn: '#503322', christmas: '#173d2d', frost: '#6d1420'};
+    const colors = {autumn: '#503322', christmas: '#0f3d26', frost: '#2f5f86'};
     const dark = button(), root = {dataset: {}}, meta = {content: ''};
     const seasonal = Object.fromEntries(options.map(slug => [slug, button({themeOption: slug, themeColor: colors[slug]})]));
     const themes = enabled === null ? null : {content: enabled};
@@ -51,9 +51,9 @@ f.autumn.events.click(); assert.equal(f.root.dataset.theme, 'light'); assert.dee
 // Motywy świąteczne: wybór jednego zdejmuje zaznaczenie pozostałych, a pasek przeglądarki bierze kolor motywu.
 f.christmas.events.click();
 assert.deepEqual(['autumn', 'christmas', 'frost'].map(slug => f[slug].attrs['aria-pressed']), ['false', 'true', 'false']);
-assert.equal(f.meta.content, '#173d2d');
+assert.equal(f.meta.content, '#0f3d26');
 f.frost.events.click(); assert.equal(f.root.dataset.theme, 'frost'); assert.equal(f.christmas.attrs['aria-pressed'], 'false');
-assert.equal(f.meta.content, '#6d1420'); assert.deepEqual(f.written.slice(-2), ['christmas', 'frost']);
+assert.equal(f.meta.content, '#2f5f86'); assert.deepEqual(f.written.slice(-2), ['christmas', 'frost']);
 f = themeFixture('invalid'); assert.equal(f.root.dataset.theme, 'light');
 f = themeFixture('autumn', {blocked: true}); f.autumn.events.click(); assert.equal(f.root.dataset.theme, 'autumn');
 // Wyłączony w panelu motyw daje jasny bez nadpisania zapisu (wybór wraca po ponownym włączeniu);

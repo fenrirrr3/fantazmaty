@@ -46,7 +46,8 @@ class SeasonalThemeCssTests(SimpleTestCase):
             with self.subTest(theme.slug):
                 self.assertIn(theme.slug, model_fields)
                 site = css_block(themes, f':root[data-theme="{theme.slug}"]')
-                self.assertEqual(set(site), reference['themes.css'])
+                # Ponad wzorzec wolno dodać tylko kolory ozdób (--ornament-*).
+                self.assertEqual({name for name in set(site) ^ reference['themes.css'] if not name.startswith('--ornament-')}, set())
                 self.assertEqual(set(css_block(admin, f'html[data-theme="{theme.slug}"]')), reference['admin.css'])
                 self.assertEqual(site['--header'], theme.header_color)
         self.assertEqual(len(set(SLUGS)), len(SLUGS))
@@ -67,8 +68,47 @@ class SeasonalThemeCssTests(SimpleTestCase):
                 with self.subTest(theme=slug, text=text, background=background):
                     self.assertGreaterEqual(contrast(colours[text], colours[background]), 4.5)
 
+    def test_christmas_themes_keep_their_character(self):
+        """Choinka jest zielona (pasek, przyciski i tło), a Szron niebieski – żaden nie przypomina ciepłej Jesieniary
+        (brązowy pasek, kremowe tło)."""
+        themes = (STATIC / 'themes.css').read_text(encoding='utf-8')
+
+        def rgb(colour):
+            return [int(colour.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4)]
+        dominant = {'christmas': 1, 'frost': 2}  # indeks kanału: zielony / niebieski
+        for slug, channel in dominant.items():
+            colours = css_block(themes, f':root[data-theme="{slug}"]')
+            for name in ('--header', '--primary', '--background', '--surface-alt'):
+                with self.subTest(theme=slug, colour=name):
+                    values = rgb(colours[name])
+                    self.assertEqual(values.index(max(values)), channel)
+                    self.assertGreater(values[channel], values[0])
+
+    def test_christmas_tree_has_ornaments_only_in_its_theme(self):
+        """Choinka ma pięć różnych kolorów bombek (czerwony, złoty, niebieski, srebrny, fioletowy) w girlandzie pod
+        paskiem CMS-u i panelu, w znaku „F” i nagłówkach menu; ozdoby działają tylko w tym motywie i nie drukują się."""
+        themes, admin = (STATIC / 'themes.css').read_text(encoding='utf-8'), (STATIC / 'admin.css').read_text(encoding='utf-8')
+        ornaments = {name: value for name, value in css_block(themes, ':root[data-theme="christmas"]').items()
+                     if name.startswith('--ornament-')}
+        self.assertEqual(sorted(ornaments), ['--ornament-blue', '--ornament-gold', '--ornament-purple',
+                                             '--ornament-red', '--ornament-silver'])
+        self.assertEqual(len(set(ornaments.values())), 5)
+        garland = themes.split(':root[data-theme="christmas"] .site-header::after {', 1)[1].split('}', 1)[0]
+        for name in ornaments:
+            with self.subTest(name):
+                self.assertIn(f'var({name})', garland)
+                # Panel nie ładuje themes.css – girlanda ma tam te same kolory wpisane wprost.
+                self.assertIn(ornaments[name], admin.split('html[data-theme="christmas"] #header::after {', 1)[1].split('}', 1)[0])
+        self.assertIn('pointer-events: none', garland)
+        rules = [line for line in themes.splitlines() if 'var(--ornament-' in line or '.site-header::after' in line]
+        self.assertTrue(rules)
+        for line in rules:
+            with self.subTest(line=line.strip()):
+                self.assertTrue(line.startswith((':root[data-theme="christmas"]', '    ', '        ')))
+        self.assertIn(':root[data-theme] .site-header::after { display: none; }', themes.split('@media print', 1)[1])
+
     def test_main_and_danger_buttons_differ_in_christmas_themes(self):
-        """Przyciski główne nie mają koloru przycisków usuwania (Choinka: żurawina vs cegła, Szron: świerk vs czerwień)."""
+        """Przyciski główne nie mają koloru przycisków usuwania ani „sukcesu” (Choinka: zieleń igliwia vs oliwka)."""
         themes = (STATIC / 'themes.css').read_text(encoding='utf-8')
         for slug in ('christmas', 'frost'):
             colours = {**css_block(themes, ':root'), **css_block(themes, f':root[data-theme="{slug}"]')}
@@ -130,7 +170,7 @@ class SeasonalThemeButtonTests(TestCase):
         doc = html.fromstring(self.client.get(reverse('core:home')).content)
         rows = [(button.text, button.get('data-theme-color'), button.get('aria-pressed'))
                 for button in doc.xpath('//footer//button[@data-theme-option]')]
-        self.assertEqual(rows, [('Motyw Choinka', '#173d2d', 'false'), ('Motyw Szron', '#6d1420', 'false')])
+        self.assertEqual(rows, [('Motyw Choinka', '#0f3d26', 'false'), ('Motyw Szron', '#2f5f86', 'false')])
 
     def test_theme_list_is_read_once_per_page(self):
         """Lista motywów to jedno zapytanie na stronę, choć szablon używa jej w nagłówku i stopce."""

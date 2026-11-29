@@ -107,95 +107,95 @@ html[data-theme="autumn"] {
 /* Świąteczny „Choinka” (kolory jak w themes.css). */
 html[data-theme="christmas"] {
     color-scheme: light;
-    --body-bg: #fffdf8;
-    --body-fg: #2b2421;
-    --body-quiet-color: #5e5149;
-    --body-loud-color: #2b2421;
-    --primary: #9c1c2e;
-    --secondary: #173d2d;
+    --body-bg: #fbfdfa;
+    --body-fg: #1c2a20;
+    --body-quiet-color: #4c5f50;
+    --body-loud-color: #1c2a20;
+    --primary: #1a5e3a;
+    --secondary: #0f3d26;
     --accent: #ffffff;
     --primary-fg: #ffffff;
-    --header-bg: #173d2d;
+    --header-bg: #0f3d26;
     --header-color: #ffffff;
     --header-branding-color: #ffffff;
-    --header-link-color: #f3ead6;
-    --breadcrumbs-bg: #245540;
-    --breadcrumbs-fg: #e2eee6;
+    --header-link-color: #e6f1e9;
+    --breadcrumbs-bg: #1c5537;
+    --breadcrumbs-fg: #e1eee5;
     --breadcrumbs-link-fg: #ffffff;
-    --link-fg: #9c1c2e;
-    --link-hover-color: #7a1523;
-    --link-selected-fg: #7a1523;
-    --button-bg: #9c1c2e;
+    --link-fg: #1a5e3a;
+    --link-hover-color: #114629;
+    --link-selected-fg: #114629;
+    --button-bg: #1a5e3a;
     --button-fg: #ffffff;
-    --button-hover-bg: #7a1523;
-    --default-button-bg: #9c1c2e;
-    --default-button-hover-bg: #7a1523;
-    --hairline-color: #e0d2c2;
-    --border-color: #b8a189;
-    --darkened-bg: #f8f1e6;
-    --selected-bg: #fbe7e7;
-    --selected-row: #fbe7e7;
-    --close-button-bg: #5e5149;
-    --error-fg: #b4401a;
-    --message-success-bg: #e8f3ea;
+    --button-hover-bg: #114629;
+    --default-button-bg: #1a5e3a;
+    --default-button-hover-bg: #114629;
+    --hairline-color: #cfdccf;
+    --border-color: #97ae9a;
+    --darkened-bg: #f1f6f0;
+    --selected-bg: #e1f0e4;
+    --selected-row: #e1f0e4;
+    --close-button-bg: #4c5f50;
+    --error-fg: #b3202f;
+    --message-success-bg: #eef5e1;
     --message-warning-bg: #fdf2d4;
-    --message-error-bg: #fdeee6;
-    --cms-focus: #9c1c2e;
-    --cms-copied-bg: #e8f3ea;
-    --cms-copied-fg: #1e6342;
-    --cms-error: #b4401a;
-    --cms-pressed-bg: #f2c46d;
-    --cms-pressed-fg: #173d2d;
-    --cms-flag-bg: #f2e8d9;
-    --cms-flag-fg: #5e5149;
-    --cms-flag-on-bg: #fdeee6;
-    --cms-flag-on-fg: #8c3013;
+    --message-error-bg: #fdecee;
+    --cms-focus: #1a5e3a;
+    --cms-copied-bg: #eef5e1;
+    --cms-copied-fg: #3c6a10;
+    --cms-error: #b3202f;
+    --cms-pressed-bg: #f2c94c;
+    --cms-pressed-fg: #0f3d26;
+    --cms-flag-bg: #e7efe6;
+    --cms-flag-fg: #4c5f50;
+    --cms-flag-on-bg: #fdecee;
+    --cms-flag-on-fg: #8f1724;
 }
 
 /* Świąteczny „Szron” (kolory jak w themes.css). */
 html[data-theme="frost"] {
     color-scheme: light;
-    --body-bg: #fbfdfb;
-    --body-fg: #1f2a24;
-    --body-quiet-color: #4f5f56;
-    --body-loud-color: #1f2a24;
-    --primary: #1b5e43;
-    --secondary: #6d1420;
+    --body-bg: #fbfdff;
+    --body-fg: #1a2836;
+    --body-quiet-color: #4a5d70;
+    --body-loud-color: #1a2836;
+    --primary: #1b6896;
+    --secondary: #2f5f86;
     --accent: #ffffff;
     --primary-fg: #ffffff;
-    --header-bg: #6d1420;
+    --header-bg: #2f5f86;
     --header-color: #ffffff;
     --header-branding-color: #ffffff;
-    --header-link-color: #fbe9eb;
-    --breadcrumbs-bg: #8a2030;
-    --breadcrumbs-fg: #f7dfe2;
+    --header-link-color: #eef5fc;
+    --breadcrumbs-bg: #3e729b;
+    --breadcrumbs-fg: #e8f1fa;
     --breadcrumbs-link-fg: #ffffff;
-    --link-fg: #1b5e43;
-    --link-hover-color: #134733;
-    --link-selected-fg: #134733;
-    --button-bg: #1b5e43;
+    --link-fg: #1b6896;
+    --link-hover-color: #134f73;
+    --link-selected-fg: #134f73;
+    --button-bg: #1b6896;
     --button-fg: #ffffff;
-    --button-hover-bg: #134733;
-    --default-button-bg: #1b5e43;
-    --default-button-hover-bg: #134733;
-    --hairline-color: #d2ded6;
-    --border-color: #9fb3a6;
-    --darkened-bg: #f1f6f2;
-    --selected-bg: #e3f1e8;
-    --selected-row: #e3f1e8;
-    --close-button-bg: #4f5f56;
+    --button-hover-bg: #134f73;
+    --default-button-bg: #1b6896;
+    --default-button-hover-bg: #134f73;
+    --hairline-color: #d0dce8;
+    --border-color: #9cb2c8;
+    --darkened-bg: #f1f6fb;
+    --selected-bg: #e0eef8;
+    --selected-row: #e0eef8;
+    --close-button-bg: #4a5d70;
     --error-fg: #b12b36;
-    --message-success-bg: #ecf4e4;
-    --message-warning-bg: #fdf2d4;
+    --message-success-bg: #eaf6ef;
+    --message-warning-bg: #fff6dd;
     --message-error-bg: #fff0f1;
-    --cms-focus: #1b5e43;
-    --cms-copied-bg: #ecf4e4;
-    --cms-copied-fg: #2c6418;
+    --cms-focus: #1b6896;
+    --cms-copied-bg: #eaf6ef;
+    --cms-copied-fg: #176643;
     --cms-error: #b12b36;
-    --cms-pressed-bg: #f4c86a;
-    --cms-pressed-fg: #6d1420;
-    --cms-flag-bg: #e8f0ea;
-    --cms-flag-fg: #4f5f56;
+    --cms-pressed-bg: #e8f3ff;
+    --cms-pressed-fg: #2f5f86;
+    --cms-flag-bg: #e6eef6;
+    --cms-flag-fg: #4a5d70;
     --cms-flag-on-bg: #fff0f1;
     --cms-flag-on-fg: #90212b;
 }
@@ -242,6 +242,28 @@ html[data-theme="frost"] {
 #header .theme-toggle:focus-visible {
     outline: var(--focus-width) solid var(--header-link-color);
     outline-offset: var(--focus-offset);
+}
+
+/* Choinka: girlanda bombek pod paskiem panelu (kolory jak --ornament-* w themes.css). */
+html[data-theme="christmas"] #header {
+    position: relative;
+}
+
+html[data-theme="christmas"] #header::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    height: 12px;
+    background:
+        radial-gradient(circle at 12px 7px, #d42a3c 3.5px, transparent 4px) 0 0 / 120px 12px repeat-x,
+        radial-gradient(circle at 36px 7px, #f2c94c 3.5px, transparent 4px) 0 0 / 120px 12px repeat-x,
+        radial-gradient(circle at 60px 7px, #4aa3df 3.5px, transparent 4px) 0 0 / 120px 12px repeat-x,
+        radial-gradient(circle at 84px 7px, #aab6c2 3.5px, transparent 4px) 0 0 / 120px 12px repeat-x,
+        radial-gradient(circle at 108px 7px, #9b6cd1 3.5px, transparent 4px) 0 0 / 120px 12px repeat-x,
+        linear-gradient(#f2c94c, #f2c94c) 0 1px / 100% 1px no-repeat;
+    pointer-events: none;
 }
 
 #header [data-theme-option][aria-pressed="true"] {

@@ -73,10 +73,10 @@ class ThemeSettings(models.Model):
     autumn = models.BooleanField('Motyw Jesieniara', default=True, help_text='Ciepły, jesienny motyw jasny.')
     christmas = models.BooleanField(
         'Motyw Choinka', default=False,
-        help_text='Świąteczny: świerkowy pasek, żurawinowe przyciski, złote akcenty, kremowe tło.')
+        help_text='Świąteczny: zielony jak choinka – pasek i przyciski, złote akcenty, czerwone przyciski zewnętrzne.')
     frost = models.BooleanField(
         'Motyw Szron', default=False,
-        help_text='Świąteczny: pasek w kolorze wina, świerkowe przyciski, chłodne „oszronione” tło.')
+        help_text='Świąteczny: lodowy błękit – jasnoniebieski pasek i przyciski, chłodne, oszronione tło.')
 
     class Meta:
         verbose_name = 'motywy kolorystyczne'
