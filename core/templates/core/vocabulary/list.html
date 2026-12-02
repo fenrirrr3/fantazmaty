@@ -4,7 +4,7 @@
 {% block content %}
 <header class="page-header">
     <h1 class="page-title">Słownik tagów i gatunków</h1>
-    <p class="page-description">Wspólne nazwy tagów i gatunków. Aby zmienić nazwę, dodaj nową, a następnie scal z nią poprzednią – scalenie zamienia ją we wszystkich tekstach i powieściach i usuwa poprzednią nazwę ze słownika. Każde scalenie ma podgląd zmian.</p>
+    <p class="page-description">Wspólne nazwy tagów i gatunków. Kliknij hasło, aby zobaczyć teksty, które go używają. Zmiana nazwy i scalenie z innym hasłem zamieniają je we wszystkich tekstach i powieściach (scalenie usuwa poprzednią nazwę ze słownika); obie operacje mają podgląd zmian.</p>
 </header>
 {% if error %}<div class="message error" role="alert">{{ error }}</div>{% endif %}
 <div class="two-columns vocabulary-columns">
@@ -27,7 +27,7 @@
                 <table data-copy-table class="data-table" id="{{ section.kind }}-dictionary-table" data-server-paginated="true">
                     <thead><tr><th>Nazwa</th><th>Użycia</th>{% if coordinator %}<th>Porządkowanie</th>{% endif %}</tr></thead>
                     <tbody>{% for term in section.page %}
-                        <tr><td><strong>{{ term.name }}</strong></td><td>{{ term.usage }}</td>{% if coordinator %}<td><a href="{% url 'core:vocabulary_merge' term.pk %}">Scal / zmień nazwę</a></td>{% endif %}</tr>
+                        <tr><td><a class="detail-link" href="{% url 'core:vocabulary_term' term.pk %}"><strong>{{ term.name }}</strong></a></td><td>{{ term.usage }}</td>{% if coordinator %}<td><a href="{% url 'core:vocabulary_term' term.pk %}#rename-heading">Zmień nazwę</a> · <a href="{% url 'core:vocabulary_merge' term.pk %}">Scal</a></td>{% endif %}</tr>
                     {% empty %}<tr><td colspan="{% if coordinator %}3{% else %}2{% endif %}">Brak haseł.</td></tr>{% endfor %}</tbody>
                 </table>
             </div>

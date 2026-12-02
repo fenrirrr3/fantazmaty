@@ -1,0 +1,43 @@
+{% extends 'core/base.html' %}{% load static %}
+{% block title %}{{ term.name }} – słownik | Fantazmaty CMS{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'core/texts.css' %}">{% endblock %}
+{% block content %}
+<header class="page-header">
+    <div class="detail-heading">
+        <div>
+            <p class="eyebrow">Słownik – {{ term.get_kind_display|lower }}</p>
+            <h1 class="page-title">{{ term.name }}</h1>
+        </div>
+        <a class="secondary-button" href="{% url 'core:vocabulary_list' %}#{{ term.kind }}-dictionary">Wróć do słownika</a>
+    </div>
+</header>
+{% if error %}<div class="message error" role="alert">{{ error }}</div>{% endif %}
+
+<section class="card" aria-labelledby="usages-heading"><div class="card-body">
+    <h2 id="usages-heading">Teksty z tym hasłem <span class="record-counter">{{ usages|length }}</span></h2>
+    {% if usages %}
+    <ul class="vocabulary-usages" data-term-usages>
+        {% for item in usages %}<li>{% if item.kind == 'novel' %}<a class="detail-link" href="{% url 'core:novel_detail' item.id %}"><strong>{{ item.title }}</strong></a> <span class="muted-text">(powieść)</span>{% else %}<a class="detail-link" href="{% url 'core:assigned_text_detail' item.id %}"><strong>{{ item.title }}</strong></a>{% if item.anthology %} <span class="muted-text">– {{ item.anthology }}</span>{% endif %}{% endif %}</li>{% endfor %}
+    </ul>
+    {% else %}<p class="muted-text">Żaden tekst ani powieść nie używa tego hasła.</p>{% endif %}
+</div></section>
+
+{% if coordinator %}
+<section class="card" aria-labelledby="rename-heading"><div class="card-body">
+    <h2 id="rename-heading">Zmień nazwę</h2>
+    <p class="muted-text">Nowa nazwa zastąpi „{{ term.name }}” w słowniku i we wszystkich tekstach i powieściach. Aby połączyć hasło z innym, istniejącym, użyj <a href="{% url 'core:vocabulary_merge' term.pk %}">scalenia</a>.</p>
+    <form method="get" class="filters-form" data-rename-form>
+        <div class="filter-field"><label for="rename-name">Nowa nazwa</label><input type="text" id="rename-name" name="name" value="{{ new_name }}" maxlength="255" required></div>
+        <div class="actions filter-actions"><button class="primary-button" type="submit">Pokaż zmiany</button></div>
+    </form>
+    {% if changes != None %}
+    <h3>Podgląd: „{{ term.name }}” → „{{ new_name }}”, zmienianych rekordów: {{ changes|length }}</h3>
+    {% if changes %}
+    <div class="table-container" tabindex="0" role="region" aria-label="Podgląd zmiany nazwy"><table class="data-table" data-server-paginated="true"><thead><tr><th>Tekst / powieść</th><th>Przed</th><th>Po</th></tr></thead><tbody>{% for change in change_page %}<tr><td><strong>{{ change.title }}</strong></td><td>{{ change.before }}</td><td>{{ change.after }}</td></tr>{% endfor %}</tbody></table></div>
+    {% include 'core/includes/pagination.html' with page_obj=change_page %}
+    {% else %}<p>Żaden rekord nie używa tego hasła – zmieni się tylko nazwa w słowniku.</p>{% endif %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="apply"><input type="hidden" name="name" value="{{ new_name }}"><input type="hidden" name="rename_token" value="{{ rename_token }}"><button class="primary-button" type="submit">Zatwierdź zmianę nazwy</button></form>
+    {% endif %}
+</div></section>
+{% endif %}
+{% endblock %}

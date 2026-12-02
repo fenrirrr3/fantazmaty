@@ -89,7 +89,7 @@ ROUTE_LEVELS = {
     # Członkowie zespołu (uprawnienia do konkretnego obiektu sprawdza widok).
     **dict.fromkeys([
         'core:home', 'core:dashboard_tasks', 'core:global_search',
-        'core:novel_list', 'core:novel_detail', 'core:vocabulary_list',
+        'core:novel_list', 'core:novel_detail', 'core:vocabulary_list', 'core:vocabulary_term',
         'core:vocabulary_suggestions', 'core:audio_descriptions', 'core:audio_description_detail',
         'core:claim_audio_description', 'core:translation_list', 'core:translation_detail', 'core:tag_list',
         'core:update_text_tags', 'core:change_scheduled_workflow_stage',

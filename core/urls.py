@@ -78,6 +78,7 @@ urlpatterns = [
     path('powiesci/<int:novel_id>/rozdzial/<int:chapter_id>/', novels.chapter_edit, name='chapter_edit'),
     path('slownik/', vocabulary.vocabulary_list, name='vocabulary_list'),
     path('slownik/podpowiedzi/', vocabulary.vocabulary_suggestions, name='vocabulary_suggestions'),
+    path('slownik/<int:term_id>/', vocabulary.vocabulary_term, name='vocabulary_term'),
     path('slownik/<int:term_id>/scal/', vocabulary.vocabulary_merge, name='vocabulary_merge'),
     path("teksty/<int:text_id>/audiobook/", update_text_audiobook, name="update_text_audiobook"),
     path('tlumaczenia/osoby/<str:kind>/sugestie/', translation_person_suggestions, name='translation_person_suggestions'),

@@ -16,7 +16,8 @@ from core.table_sorting import DisplayTable
 from core.permissions import team_member_required, coordinator_required, is_coordinator
 from texts.models import VocabularyTerm, Text, NovelProfile
 from texts.catalog_models import term_key
-from texts.vocabulary import tokens, refresh_dictionary, merge_plan, merge_token, apply_merge
+from texts.vocabulary import (tokens, refresh_dictionary, merge_plan, merge_token, apply_merge, term_usages,
+                               rename_plan, rename_token, apply_rename)
 
 
 class TermForm(forms.ModelForm):
@@ -139,11 +140,47 @@ def vocabulary_merge(request, term_id):
             token = merge_token(source, target, request.user, digest)
         except ValidationError as exc:
             error = ' '.join(exc.messages)
-    titles = {obj.pk: obj.title for obj in Text.objects.filter(pk__in=[c['id'] for c in changes or [] if c['model'] == 'texts.text'])}
-    novels = {obj.pk: obj.anthology.title for obj in NovelProfile.objects.select_related('anthology').filter(pk__in=[c['id'] for c in changes or [] if c['model'] == 'texts.novelprofile'])}
-    for change in changes or []:
-        change['title'] = (titles if change['model'] == 'texts.text' else novels)[change['id']]
+    _titles(changes)
     return render(request, 'core/vocabulary/merge.html', {'source': source, 'target': target, 'changes': changes,
         'change_page': paginate_items(request, DisplayTable(changes, MERGE_COLUMNS) if changes else []) if changes is not None else None,
         'merge_token': token, 'error': error, 'targets': VocabularyTerm.objects.filter(kind=source.kind, canonical__isnull=True).exclude(pk=source.pk)},
         status=400 if error else 200)
+
+@never_cache
+@login_required
+@require_http_methods(['GET', 'POST'])
+@team_member_required
+def vocabulary_term(request, term_id):
+    """Podgląd hasła: teksty i powieści, które go używają (z linkami); koordynator zmienia tu nazwę na nową –
+    z podglądem zmian i zamianą we wszystkich rekordach."""
+    term = get_object_or_404(VocabularyTerm, pk=term_id)
+    coordinator = is_coordinator(request.user)
+    new_name = (request.POST.get('name') if request.method == 'POST' else request.GET.get('name', '')) or ''
+    changes, token, error, name = None, '', None, ''
+    if request.method == 'POST' or new_name.strip():
+        if not coordinator:
+            raise PermissionDenied
+        try:
+            if request.POST.get('action') == 'apply':
+                name, count = apply_rename(term.pk, new_name, request.user, request.POST.get('rename_token', ''))
+                messages.success(request, f'Zmieniono nazwę „{term.name}” na „{name}” w słowniku i w {count} rekordach.')
+                return redirect('core:vocabulary_term', term_id=term.pk)
+            name, changes, digest = rename_plan(term, new_name)
+            token = rename_token(term, name, request.user, digest)
+        except ValidationError as exc:
+            error = ' '.join(exc.messages)
+    _titles(changes)
+    usages = term_usages(term)
+    return render(request, 'core/vocabulary/term.html', {
+        'term': term, 'usages': usages, 'coordinator': coordinator, 'new_name': name or new_name.strip(),
+        'changes': changes, 'rename_token': token, 'error': error,
+        'change_page': paginate_items(request, DisplayTable(changes, MERGE_COLUMNS)) if changes else None,
+    }, status=400 if error else 200)
+
+
+def _titles(changes):
+    """Tytuły tekstów i powieści do tabeli podglądu zmian."""
+    titles = {obj.pk: obj.title for obj in Text.objects.filter(pk__in=[c['id'] for c in changes or [] if c['model'] == 'texts.text'])}
+    novels = {obj.pk: obj.anthology.title for obj in NovelProfile.objects.select_related('anthology').filter(pk__in=[c['id'] for c in changes or [] if c['model'] == 'texts.novelprofile'])}
+    for change in changes or []:
+        change['title'] = (titles if change['model'] == 'texts.text' else novels)[change['id']]

@@ -615,3 +615,12 @@
         flex-wrap: wrap;
     }
 }
+
+/* Słownik: lista tekstów z hasłem na stronie hasła. */
+.vocabulary-usages {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding-left: var(--space-5);
+    overflow-wrap: anywhere;
+}

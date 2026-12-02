@@ -78,6 +78,91 @@ def merge_plan(source, target):
     return changes, digest
 
 
+def term_usages(term):
+    """Teksty (bez rozdziałów powieści – te dziedziczą dane powieści) i powieści, których pole tagów albo gatunku
+    zawiera hasło: [{'kind': 'text'|'novel', 'id', 'title', 'anthology'}] według tytułu."""
+    field = 'tags' if term.kind == 'tag' else 'genre'
+    rows = []
+    for pk, title, anthology, value in (Text.objects.exclude(anthology__is_novel=True)
+                                        .values_list('pk', 'title', 'anthology__title', field).iterator()):
+        if any(term_key(name) == term.key for name in tokens(value)):
+            rows.append({'kind': 'text', 'id': pk, 'title': title, 'anthology': anthology or ''})
+    for anthology_id, title, value in NovelProfile.objects.values_list('anthology_id', 'anthology__title', field).iterator():
+        if any(term_key(name) == term.key for name in tokens(value)):
+            rows.append({'kind': 'novel', 'id': anthology_id, 'title': title, 'anthology': ''})
+    from core.sort_keys import text_key
+    return sorted(rows, key=lambda row: (text_key(row['title']), row['kind'], row['id']))
+
+
+def clean_name(term, value):
+    """Nowa nazwa hasła: jedna nazwa bez przecinka, gatunek do 100 znaków; ta sama nazwa albo inne istniejące hasło –
+    błąd (do istniejącego hasła służy scalenie)."""
+    name = ' '.join(unicodedata.normalize('NFKC', value or '').split())
+    if not name or ',' in name:
+        raise ValidationError('Podaj jedną nazwę bez przecinków.')
+    if len(name) > (100 if term.kind == 'genre' else 255):
+        raise ValidationError('Gatunek może mieć najwyżej 100 znaków.' if term.kind == 'genre' else 'Tag może mieć najwyżej 255 znaków.')
+    if name == term.name:
+        raise ValidationError('Podaj nazwę inną niż obecna.')
+    existing = VocabularyTerm.objects.filter(kind=term.kind, key=term_key(name)).exclude(pk=term.pk).first()
+    if existing:
+        raise ValidationError(f'Hasło „{existing.name}” już istnieje – aby połączyć te nazwy, użyj scalenia.')
+    return name
+
+
+def rename_plan(term, new_name):
+    """Zmiana nazwy hasła na nową (nieistniejącą): te same rekordy co przy scaleniu dostają nową nazwę."""
+    name = clean_name(term, new_name)
+    field = 'tags' if term.kind == 'tag' else 'genre'
+    changes = []
+    for model in (Text, NovelProfile):
+        for row in model.objects.order_by('pk').values('pk', field):
+            before = row[field]
+            parts = tokens(before)
+            if not any(term_key(item) == term.key for item in parts):
+                continue
+            after = ', '.join(tokens(', '.join(name if term_key(item) == term.key else item for item in parts)))
+            if len(after) > (100 if field == 'genre' else 5000):
+                raise ValidationError(f'Rekord {row["pk"]}: nowa nazwa przekroczy limit pola {field}.')
+            if before != after:
+                changes.append({'model': model._meta.label_lower, 'id': row['pk'], 'field': field, 'before': before, 'after': after})
+    data = {'term': [term.pk, term.name], 'name': name, 'changes': changes}
+    digest = hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    return name, changes, digest
+
+
+def rename_token(term, name, user, digest):
+    return signing.dumps({'term': term.pk, 'name': name, 'user': user.pk, 'digest': digest}, salt='vocabulary-rename')
+
+
+@transaction.atomic
+def apply_rename(term_id, new_name, user, token):
+    """Nowa nazwa hasła w słowniku i we wszystkich tekstach i powieściach (podgląd musi się zgadzać)."""
+    from core.permissions import is_coordinator
+    from django.core.exceptions import PermissionDenied
+    if not is_coordinator(user):
+        raise PermissionDenied
+    list(Text.objects.select_for_update().order_by('pk').values_list('pk', flat=True))
+    list(NovelProfile.objects.select_for_update().order_by('pk').values_list('pk', flat=True))
+    entries = {term.pk: term for term in VocabularyTerm.objects.select_for_update().order_by('pk')}
+    term = entries[term_id]
+    name, changes, digest = rename_plan(term, new_name)
+    try:
+        data = signing.loads(token, salt='vocabulary-rename', max_age=3600)
+    except signing.BadSignature as exc:
+        raise ValidationError('Podgląd wygasł. Wygeneruj go ponownie.') from exc
+    if data != {'term': term.pk, 'name': name, 'user': user.pk, 'digest': digest}:
+        raise ValidationError('Dane zmieniły się od podglądu. Nic nie zapisano; przygotuj nowy podgląd.')
+    for change in changes:
+        model = Text if change['model'] == 'texts.text' else NovelProfile
+        obj = model.objects.get(pk=change['id'])
+        setattr(obj, change['field'], change['after'])
+        obj.save(update_fields=[change['field']])
+    # Model blokuje zmianę nazwy poza słownikiem (VocabularyTerm.clean) – tu robimy ją razem z rekordami.
+    VocabularyTerm.objects.filter(pk=term.pk).update(name=name, key=term_key(name))
+    return name, len(changes)
+
+
 def merge_token(source, target, user, digest):
     return signing.dumps({'source': source.pk, 'target': target.pk, 'user': user.pk, 'digest': digest}, salt='vocabulary-merge')
 

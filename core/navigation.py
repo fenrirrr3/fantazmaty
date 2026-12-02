@@ -29,6 +29,7 @@ PARENTS = {
     'link_text_review': 'review_list', 'chapter_edit': 'novel_list',
     'program_job': 'programs', 'replacement_list': 'programs', 'replacement_edit': 'programs',
     'site_catalog_update': 'site_catalog', 'site_catalog_update_all': 'site_catalog',
+    'vocabulary_term': 'vocabulary_list',
 }
 
 
