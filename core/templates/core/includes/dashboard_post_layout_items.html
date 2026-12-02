@@ -1,0 +1,15 @@
+{# Przydziały korekty poskładowej na listach Pulpitu (w toku albo rezerwacje) – link do wpisu na stronie korekty. #}
+{% for item in rows %}
+                        <li class="dashboard-list-item" data-post-layout-item="{{ item.pk }}">
+                            <a href="{% url 'core:post_layout' %}?assignment={{ item.pk }}" class="detail-link">
+                                <strong>{{ item.anthology.title }}</strong>
+                            </a>
+                            <div class="muted-text">{{ item.pages_display|capfirst }}</div>
+                            <p><span class="role-badge" data-palette="proofreading">Korekta poskładowa</span></p>
+                            {% if item.status == "in_progress" and item.work_start %}
+                                <small class="muted-text">Od {{ item.work_start|date:"d.m.Y" }}</small>
+                            {% elif item.assigned_start %}
+                                <small class="muted-text">Przypisano {{ item.assigned_start|date:"d.m.Y" }}</small>
+                            {% endif %}
+                        </li>
+{% endfor %}

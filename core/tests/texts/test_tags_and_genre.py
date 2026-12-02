@@ -144,6 +144,29 @@ class TextTagsEditingTests(TaggedTextsFixture, TestCase):
                 self.assertContains(response, 'href="' + self.list + '"')
                 self.assertContains(response, "core/texts.")
 
+    def test_dictionary_pickers_sit_next_to_list_link_and_save_button(self):
+        """Przy edycji: wyszukiwarka tagów obok „Przejdź do listy”, wyszukiwarka gatunków obok „Zapisz tagi i gatunek”,
+        każda z przyciskiem „+” wskazującym własne pole; bez prawa edycji wyszukiwarek nie ma."""
+        response = self.client.get(self.detail)
+        form = html.fromstring(response.content.decode()).xpath('//form[contains(@class,"text-tags-form")]')[0]
+        rows = form.xpath('.//div[contains(@class,"text-tags-actions")]')
+        expected = [('tag', 'id_tags', 'Przejdź do listy', 'Szukaj tagu w słowniku'),
+                    ('genre', 'id_genre', 'Zapisz tagi i gatunek', 'Szukaj gatunku w słowniku')]
+        self.assertEqual(len(rows), 2)
+        for row, (kind, target, neighbour, placeholder) in zip(rows, expected):
+            with self.subTest(kind=kind):
+                picker = row.xpath('./div[@data-vocabulary-picker]')[0]
+                self.assertEqual((picker.get('data-vocabulary-picker'), picker.get('data-vocabulary-target')), (kind, target))
+                self.assertEqual(row.xpath('normalize-space(./*[1])'), neighbour)
+                self.assertEqual(picker.xpath('string(.//input[@data-vocabulary-search]/@placeholder)'), placeholder)
+                self.assertEqual(picker.xpath('string(.//button[@data-vocabulary-add])'), '+')
+                self.assertEqual(picker.xpath('string(.//button[@data-vocabulary-add]/@type)'), 'button')
+                self.assertTrue(form.xpath(f'.//textarea[@id="{target}"]'))
+        self.assertContains(response, 'core/vocabulary.')  # z manifestem plik ma skrót w nazwie
+        self.assertContains(response, 'data-vocabulary-endpoint')
+        self.client.force_login(create_member("picker-reader", "Recenzent"))
+        self.assertNotContains(self.client.get(self.detail), 'data-vocabulary-picker')
+
     def test_existing_rows_start_with_empty_tags_without_importing_genre(self):
         self.assertEqual(self.other.tags, "")
         self.assertEqual(self.orphan.tags, "")

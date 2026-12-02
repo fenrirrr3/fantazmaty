@@ -1,0 +1,6 @@
+{# Wyszukiwarka haseł słownika z przyciskiem „+” dopisującym je do pola `target` (core/static/core/vocabulary.js). #}
+<div class="vocabulary-picker" data-vocabulary-picker="{{ kind }}" data-vocabulary-target="{{ target }}">
+    <label class="visually-hidden" for="vocabulary-search-{{ kind }}">{{ label }}</label>
+    <input type="search" id="vocabulary-search-{{ kind }}" class="vocabulary-picker-input" placeholder="{{ label }}" autocomplete="off" maxlength="255" data-vocabulary-search>
+    <button type="button" class="secondary-button vocabulary-picker-add" data-vocabulary-add aria-label="Dodaj do listy: {{ field_label }}" title="Dodaj do listy">+</button>
+</div>

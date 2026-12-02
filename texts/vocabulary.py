@@ -105,7 +105,32 @@ def apply_merge(source_id, target_id, user, token):
         obj = model.objects.get(pk=change['id'])
         setattr(obj, change['field'], change['after'])
         obj.save(update_fields=[change['field']])
-    source.aliases.update(canonical=target)
-    source.canonical = target
-    source.save(update_fields=['canonical'])
+    # Prawdziwe scalenie: poprzednia nazwa (i jej dawne aliasy) znika ze słownika – bez przekierowań.
+    source.aliases.all().delete()
+    source.delete()
     return len(changes)
+
+
+def collapse_aliases(term_model, text_model, novel_model):
+    """Jednorazowo (migracja texts 0047): dawne aliasy po scaleniach zamienione w tekstach i powieściach na nazwę
+    główną i usunięte ze słownika. Alias, którego zamiana przekroczyłaby limit pola, zostaje (nic nie jest ucinane)."""
+    removed = 0
+    for alias in term_model.objects.filter(canonical__isnull=False).select_related('canonical').order_by('pk'):
+        field = 'tags' if alias.kind == 'tag' else 'genre'
+        limit = 100 if field == 'genre' else 5000
+        updates = []
+        for model in (text_model, novel_model):
+            for pk, before in model.objects.order_by('pk').values_list('pk', field):
+                parts = tokens(before)
+                if not any(term_key(name) == alias.key for name in parts):
+                    continue
+                after = ', '.join(tokens(', '.join(alias.canonical.name if term_key(name) == alias.key else name
+                                                   for name in parts)))
+                updates.append((model, pk, after))
+        if any(len(after) > limit for _, _, after in updates):
+            continue
+        for model, pk, after in updates:
+            model.objects.filter(pk=pk).update(**{field: after})
+        alias.delete()
+        removed += 1
+    return removed

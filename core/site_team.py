@@ -16,9 +16,10 @@ PEOPLE_FORMS = ('osoba', 'osoby', 'osób')
 
 
 def people_by_role():
-    """{nazwa roli: [(klucz sortowania, imię i nazwisko)]} dla aktywnych, niezewnętrznych osób."""
+    """{nazwa roli: [(klucz sortowania, imię i nazwisko)]} dla aktywnych, niezewnętrznych osób bez zaznaczonego
+    „Ukryj na stronie »Ekipa«” (Person.hidden_on_site)."""
     by_role = {}
-    rows = Person.objects.filter(is_active=True, is_external=False).values_list(
+    rows = Person.objects.filter(is_active=True, is_external=False, hidden_on_site=False).values_list(
         'pk', 'first_name', 'last_name', 'roles__name')
     for pk, first_name, last_name, role in rows:
         if role:
@@ -81,6 +82,13 @@ def team_payload():
         sections.append({key: value for key, value in section.items() if key != 'wlaczony'})
         sections[-1]['grupy'] = [{'tytul': group['tytul'], 'osoby': group['osoby']} for group in section['grupy']]
     return with_version({'prowadzacy': settings.lead_editor, 'strona': settings.site_person, 'dzialy': sections})
+
+
+def hidden_people():
+    """Imiona i nazwiska osób z ekipy ukrytych na stronie (do podglądu w zakładce, nie do JSON-a)."""
+    rows = Person.objects.filter(is_active=True, is_external=False, hidden_on_site=True).values_list(
+        'first_name', 'last_name')
+    return [f'{first} {last}'.strip() for first, last in sorted(rows, key=lambda row: (text_key(row[1]), text_key(row[0])))]
 
 
 def team_warnings(sections, by_role):

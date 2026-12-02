@@ -38,6 +38,7 @@ class PersonAdminForm(forms.ModelForm):
             "previous_data",
             "is_active",
             "is_external",
+            "hidden_on_site",
             "roles",
             "is_coordinator",
             "user",
@@ -273,6 +274,7 @@ class PersonAdmin(admin.ModelAdmin):
     list_filter = (
         "is_active",
         "is_external",
+        "hidden_on_site",
         "roles",
         "is_coordinator",
     )
@@ -304,8 +306,8 @@ class PersonAdmin(admin.ModelAdmin):
 
     fieldsets = (
         ('Dane osoby i kontakt', {'fields': ('first_name', 'last_name', 'email', 'dropbox_email', 'discord_id')}),
-        ('Role i aktywność', {'fields': ('is_active', 'is_external', 'roles', 'is_coordinator'),
-            'description': 'Zewnętrzny pozostaje na liście zespołu, ale nie loguje się i nie jest liczony w aktywności. Koordynację nadaj przez rolę działową.'}),
+        ('Role i aktywność', {'fields': ('is_active', 'is_external', 'hidden_on_site', 'roles', 'is_coordinator'),
+            'description': 'Zewnętrzny pozostaje na liście zespołu, ale nie loguje się i nie jest liczony w aktywności. Koordynację nadaj przez rolę działową. „Ukryj na stronie »Ekipa«” usuwa osobę tylko z listy pobieranej przez stronę WWW.'}),
         ('Powiązane konto i profil autora', {'fields': ('user', 'create_account', 'invite_discord', 'account_link', 'account_status', 'author_profile'),
             'description': 'E-mail osoby jest loginem konta, a odznaczenie „wciąż w ekipie” blokuje logowanie.'}),
         ('Urlop', {'classes': ('person-account-half',),

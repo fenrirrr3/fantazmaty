@@ -67,7 +67,7 @@ def vocabulary_list(request):
         for tags, genre in query.values_list('tags', 'genre').iterator():
             for kind, value in [('tag', tags), ('genre', genre)]:
                 counts.update((kind, term_key(name)) for name in tokens(value))
-    query = VocabularyTerm.objects.select_related('canonical').prefetch_related('aliases')
+    query = VocabularyTerm.objects.all()
     sections = []
     for kind, label in [('genre', 'Gatunek'), ('tag', 'Tagi')]:
         q_param, page_param = f'{kind}_q', f'{kind}_page'
@@ -77,7 +77,6 @@ def vocabulary_list(request):
             terms = terms.filter(name__plcontains=search)
         page = paginate_items(request, DisplayTable(terms.order_by('name', 'pk'), {
             'Nazwa': ('name', lambda term: term.name),
-            'Nazwa docelowa / aliasy': ('aliases', lambda term: term.canonical.name if term.canonical_id else ', '.join(alias.name for alias in term.aliases.all()) or 'Nazwa główna'),
             'Użycia': ('usage', lambda term: counts[(term.kind, term.key)]),
         }), page_param=page_param, size_param=f'{kind}_size', sort_param=f'{kind}_sort', anchor=f'#{kind}-dictionary')
         for term in page:
@@ -133,7 +132,8 @@ def vocabulary_merge(request, term_id):
                 raise ValidationError('Wybierz nazwę docelową.')
             if request.POST.get('action') == 'apply':
                 count = apply_merge(source.pk, target.pk, request.user, request.POST.get('merge_token', ''))
-                messages.success(request, f'Ujednolicono {count} rekordów. Poprzednia nazwa pozostaje aliasem.')
+                messages.success(request, f'Scalono „{source.name}” z „{target.name}”: zmieniono {count} rekordów, '
+                                          f'a poprzednia nazwa została usunięta ze słownika.')
                 return redirect('core:vocabulary_list')
             changes, digest = merge_plan(source, target)
             token = merge_token(source, target, request.user, digest)

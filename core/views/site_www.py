@@ -27,7 +27,7 @@ from core.inflection import count_text
 from core.site_listen import (RECORDING_FORMS, add_anthology, candidate_anthologies as listen_candidates,
                               link_listen_to_cms, listen_counts, listen_data, listen_payload)
 from core.site_models import SiteCatalogAnthology, SiteTeamSettings, record_fetch, validate_site_url
-from core.site_team import people_by_role, team_payload, team_sections, team_warnings
+from core.site_team import hidden_people, people_by_role, team_payload, team_sections, team_warnings
 from texts.models import Anthology
 
 JSON_PARAMS = {'ensure_ascii': False}
@@ -99,7 +99,7 @@ def site_www(request):
     by_role = people_by_role()
     sections = team_sections(include_disabled=True, by_role=by_role)
     return render(request, 'core/site_www.html', {
-        'form': form, 'sections': sections, 'warnings': team_warnings(sections, by_role),
+        'form': form, 'sections': sections, 'warnings': team_warnings(sections, by_role), 'hidden_people': hidden_people(),
         'team_settings': team_settings, 'has_api_key': bool(settings.SITE_API_KEY),
     }, status=400 if form.errors else 200)
 

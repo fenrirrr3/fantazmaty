@@ -500,12 +500,12 @@
                         <h3 id="text-tags-heading">Tagi</h3>
                         {{ text_tags_form.non_field_errors }}
                         <div class="form-field">{{ text_tags_form.tags.label_tag }}{{ text_tags_form.tags }}{{ text_tags_form.tags.errors }}<p class="muted-text">{{ text_tags_form.tags.help_text }}</p></div>
-                        <div class="actions text-tags-actions"><a class="secondary-button" href="{% url 'core:tag_list' %}">Przejdź do listy</a></div>
+                        <div class="actions text-tags-actions"><a class="secondary-button" href="{% url 'core:tag_list' %}">Przejdź do listy</a>{% include "core/includes/vocabulary_picker.html" with kind="tag" target=text_tags_form.tags.id_for_label label="Szukaj tagu w słowniku" field_label="tagi" %}</div>
                     </div>
                     <div class="notes-editor-panel" data-text-info="genre">
                         <h3 id="text-genre-heading">Gatunek</h3>
                         <div class="form-field">{{ text_tags_form.genre.label_tag }}{{ text_tags_form.genre }}{{ text_tags_form.genre.errors }}<p class="muted-text">{{ text_tags_form.genre.help_text }}</p></div>
-                        <div class="actions text-tags-actions"><button class="primary-button" type="submit">Zapisz tagi i gatunek</button></div>
+                        <div class="actions text-tags-actions"><button class="primary-button" type="submit">Zapisz tagi i gatunek</button>{% include "core/includes/vocabulary_picker.html" with kind="genre" target=text_tags_form.genre.id_for_label label="Szukaj gatunku w słowniku" field_label="gatunek" %}</div>
                     </div>
                 </form>
             {% endif %}

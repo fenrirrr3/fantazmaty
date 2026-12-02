@@ -363,6 +363,34 @@
     margin-top: auto;
 }
 
+/* Wyszukiwarka haseł słownika z przyciskiem „+” obok „Przejdź do listy” i „Zapisz tagi i gatunek”. */
+.vocabulary-picker {
+    display: flex;
+    flex: 1 1 14rem;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.vocabulary-picker-input {
+    flex: 1 1 10rem;
+    min-width: 0;
+}
+
+.text-tags-form .vocabulary-picker-add {
+    min-width: var(--control-height);
+    font-size: var(--font-size-xl);
+    font-weight: 700;
+    line-height: 1;
+}
+
+.vocabulary-picker > .vocabulary-suggestions {
+    flex-basis: 100%;
+    order: 3;
+    margin-top: 0;
+}
+
 /* Notatki zespołu obok notatki koordynatora (w powieści – notatki obok recenzji). */
 .text-notes-pair {
     align-items: start;

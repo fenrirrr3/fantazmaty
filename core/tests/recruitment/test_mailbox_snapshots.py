@@ -45,7 +45,7 @@ class RefreshSnapshotsTests(MailboxSnapshotMixin, TestCase):
                 self.assertEqual(args[args.index('SENTSINCE') + 1], '02-Oct-2026')
                 return 'OK', [b'11 12 13 14']
             self.assertIn('BODY.PEEK[HEADER.FIELDS', args[-1])
-            return 'OK', [(f'1 (UID {number} BODY[])'.encode(), f'Subject: Redakcja {number}\r\n\r\n'.encode())
+            return 'OK', [(f'1 (UID {number} BODY[])'.encode(), f'Subject: REKRUTACJA – Redakcja {number}\r\n\r\n'.encode())
                           for number in map(int, args[0].split(','))]
 
         client.uid.side_effect = uid

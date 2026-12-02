@@ -70,6 +70,10 @@ class Person(models.Model):
     legacy_coordinator_access = models.BooleanField(default=False, editable=False)
     is_external = models.BooleanField('Zewnętrzny', default=False, db_index=True,
         help_text='Widoczny w zespole, bez logowania i udziału w raportach aktywności. Przypisania historyczne pozostają.')
+    hidden_on_site = models.BooleanField(
+        'Ukryj na stronie „Ekipa”', default=False,
+        help_text='Zaznaczone – osoba nie trafia na listę członków ekipy pobieraną przez fantazmaty.pl (core/site_team.py), '
+                  'mimo ról. W CMS-ie nic się nie zmienia; wpisanych ręcznie nazwisk to nie dotyczy.')
     author_profile = models.OneToOneField("authors.Author", null=True, blank=True, on_delete=models.SET_NULL,
         related_name="team_profile", verbose_name="profil autora", help_text="Opcjonalne, jawne powiązanie. E-mail i pseudonim nie zastępują identyfikatora osoby.")
 

@@ -1,0 +1,9 @@
+{# Treść jednego DOCX z wiadomości (core/services/docx_preview.py) – zwykły podgląd akapitów. #}
+<details class="docx-preview{% if docx.author_data %} has-author-data{% endif %}" data-docx-preview>
+    <summary><strong>{{ row.title }}</strong> – {{ docx.name }}{% if docx.author_data %} <span class="docx-preview-alert">(dane autora w pliku)</span>{% endif %}</summary>
+    <div class="docx-preview-body">
+        {% if docx.error %}<p class="form-warning">{{ docx.error }}</p>
+        {% else %}{% for paragraph in docx.paragraphs %}<p>{{ paragraph }}</p>{% empty %}<p class="muted-text">Dokument nie zawiera tekstu.</p>{% endfor %}
+        {% if docx.truncated %}<p class="muted-text">Podgląd skrócono – pełna treść jest w pliku.</p>{% endif %}{% endif %}
+    </div>
+</details>

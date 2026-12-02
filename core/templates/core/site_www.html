@@ -18,6 +18,7 @@
 {% if warnings.missing_people %}<p><strong>Osoby z rolą wykonawczą, które nie trafiają do żadnego działu:</strong></p><ul>{% for item in warnings.missing_people %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
 {% if warnings.empty_sections %}<p><strong>Działy z ról bez żadnej osoby:</strong> {{ warnings.empty_sections|join:", " }}</p>{% endif %}
 </div>{% endif %}
+{% if hidden_people %}<p class="muted-text" data-hidden-people>Ukryte na stronie (Panel → Osoba → „Ukryj na stronie »Ekipa«”): {{ hidden_people|join:", " }}.</p>{% endif %}
 </div></section>
 <section class="card"><div class="card-body">
 <h2>Podgląd</h2>

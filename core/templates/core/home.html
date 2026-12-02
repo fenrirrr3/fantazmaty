@@ -97,7 +97,7 @@
         <div class="dashboard-summary">
             <div class="panel dashboard-counter">
                 <span>Etapy w toku</span>
-                <strong>{{ active_stage_count|default:0 }}</strong>
+                <strong>{{ active_total_count|default:0 }}</strong>
                 <a href="{% if reviewer_only %}{% url 'core:my_reviews' %}{% else %}{% url 'core:my_texts' %}{% endif %}?view=active" class="detail-link">
                     Pokaż aktywne teksty
                 </a>
@@ -105,7 +105,7 @@
 
             <div class="panel dashboard-counter">
                 <span>Zarezerwowane zadania</span>
-                <strong>{{ reserved_assignment_count|default:0 }}</strong>
+                <strong>{{ reserved_total_count|default:0 }}</strong>
                 <a href="{% if reviewer_only %}{% url 'core:my_reviews' %}{% else %}{% url 'core:my_texts' %}{% endif %}?view=waiting" class="detail-link">
                     Pokaż oczekujące teksty
                 </a>
@@ -133,14 +133,15 @@
                     <p>{% if reviewer_only %}Teksty, które recenzujesz.{% else %}Twoje rozpoczęte etapy oraz teksty redakcyjne oczekujące na dalszą pracę.{% endif %}</p>
                 </div>
                 <span class="record-counter">
-                    {{ active_stage_count|default:0 }}
+                    {{ active_total_count|default:0 }}
                 </span>
             </header>
 
             {% if reviewer_only %}
                 {% include "core/includes/dashboard_reviews.html" with rows=review_reading empty_message="Nie masz recenzji w toku." %}
-            {% elif active_stages %}
+            {% elif active_stages or post_layout_active %}
                 <ul class="dashboard-list">
+                    {% include "core/includes/dashboard_post_layout_items.html" with rows=post_layout_active %}
                     {% include "core/includes/dashboard_work_items.html" with rows=active_stages kind="active" %}
                 </ul>
             {% else %}
@@ -169,14 +170,15 @@
                     <p>Zadania, których jeszcze nie wykonujesz.</p>
                 </div>
                 <span class="record-counter">
-                    {{ reserved_assignment_count|default:0 }}
+                    {{ reserved_total_count|default:0 }}
                 </span>
             </header>
 
             {% if reviewer_only %}
                 {% include "core/includes/dashboard_reviews.html" with rows=review_reserved empty_message="Nie masz oczekujących recenzji." %}
-            {% elif reserved_assignments %}
+            {% elif reserved_assignments or post_layout_reserved %}
                 <ul class="dashboard-list">
+                    {% include "core/includes/dashboard_post_layout_items.html" with rows=post_layout_reserved %}
                     {% include "core/includes/dashboard_work_items.html" with rows=reserved_assignments kind="reserved" %}
                 </ul>
             {% else %}

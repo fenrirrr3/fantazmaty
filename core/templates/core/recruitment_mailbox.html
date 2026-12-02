@@ -9,6 +9,7 @@
 {% if automatic_fetch %}<p class="muted-text">Nagłówki pobrane automatycznie: {{ automatic_fetch|date:"j E Y, H:i" }}.</p>{% endif %}
 {% if automatic_error %}<p class="form-warning" role="status">Nocne pobieranie nagłówków ({{ automatic_error_at|date:"j E Y, H:i" }}) nie powiodło się: {{ automatic_error }}</p>{% endif %}
 {% if mailbox %}<p>Skrzynka: {{ mailbox.name }} · {{ mailbox.folder }}</p>
+<p class="muted-text" data-first-messages-note>Pobieramy tylko pierwsze wiadomości ze zgłoszeniem – z tematem zaczynającym się od „REKRUTACJA”. Odpowiedzi i przekazane dalej wiadomości (np. „Re:”, „Odp:”, „Fwd:”) są pomijane.</p>
 <form method="post" data-recruitment-samples>{% csrf_token %}
 <div class="two-columns">
     <section class="panel is-muted recruitment-role-panel" aria-label="Wybór roli">

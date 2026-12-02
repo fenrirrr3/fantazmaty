@@ -175,6 +175,30 @@ class PlanUpdateTests(CatalogSyncDataMixin, TestCase):
                 self.assertEqual(split_genres(value), expected)
 
 
+class CatalogSourceTests(CatalogSyncDataMixin, TestCase):
+    def test_genres_and_tags_come_only_from_texts_in_publishing_process(self):
+        """Szukajka WWW bierze gatunki i tagi z tekstu w procesie wydawniczym (i z profilu powieści); gatunek
+        i dane ze zgłoszenia do recenzji – także zgłoszenia, z którego skopiowano tekst – są pomijane, a zgłoszenia
+        bez tekstu w ogóle nie trafiają do katalogu."""
+        from texts.models import Review
+        Review.objects.create(title='Smocze jajo', anthology=self.book, copied_text=self.known, length=1000,
+                              genre='gatunek ze zgłoszenia', email='a@example.test', status='accepted')
+        Review.objects.create(title='Tylko zgłoszenie', anthology=self.book, length=1000, genre='inny gatunek ze zgłoszenia',
+                              email='b@example.test', status='accepted')
+        entries = {entry['tytul']: entry for entry in plan_add_or_update(self.catalog)}
+        self.assertEqual(set(entries), {'Smocze jajo', 'Nowe opowiadanie'})
+        self.assertEqual(entries['Smocze jajo']['gatunki'], ['Fantasy', 'groza', 'weird fiction'])
+        self.assertEqual(entries['Smocze jajo']['tagi'], ['smoki', 'magia', 'Łódź'])
+        everything = repr(entries)
+        self.assertNotIn('zgłoszenia', everything)
+
+
+def plan_add_or_update(catalog):
+    """Wszystkie pozycje, które Szukajka zbudowałaby z CMS-u dla antologii wpisu katalogu."""
+    from core.site_catalog import cms_entries
+    return cms_entries(catalog.anthology)
+
+
 class PlanAddTests(CatalogSyncDataMixin, TestCase):
     def test_candidates_plan_and_apply(self):
         """Kandydaci: gotowe antologie spoza katalogu bez Ekstraktów (niegotowe – nie); plan dodania zawiera wszystkie

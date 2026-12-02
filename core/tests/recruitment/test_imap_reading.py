@@ -64,7 +64,7 @@ class HeaderReadingTests(TestCase):
                 return 'OK', [b'13 14'] if since else [b'12 13 14']
             return 'OK', [
                 (f'1 (UID {uid} BODY[])'.encode(),
-                 f'Subject: Redakcja\r\nDate: {day} Oct 2026 12:00:00 +0200\r\n\r\n'.encode())
+                 f'Subject: REKRUTACJA – Redakcja\r\nDate: {day} Oct 2026 12:00:00 +0200\r\n\r\n'.encode())
                 for uid, day in [(12, 1), (13, 2), (14, 3)] if str(uid) in args[0].split(',')
             ]
 
@@ -144,29 +144,64 @@ class HeaderReadingTests(TestCase):
         self.assertEqual(result, {'validity': 7, 'rows': [], 'total': 0, 'next_cursor': None, 'previous_cursor': None})
 
     @patch('core.services.mailbox.imaplib.IMAP4_SSL')
-    def test_role_search_unions_results_and_keeps_full_subject(self, imap):
+    def test_roles_are_matched_in_subject_of_first_messages_and_keep_full_subject(self, imap):
+        """Jedno wyszukiwanie „REKRUTACJA” w temacie; role (suma wybranych) sprawdzane po nagłówkach."""
         client = fake_imap(imap, exists=b'3')
+        subjects = {12: 'REKRUTACJA – Redakcja', 13: 'REKRUTACJA – Redakcja – Recenzje', 14: 'REKRUTACJA – Recenzje',
+                    15: 'REKRUTACJA – Korekta'}
         client.uid.side_effect = [
-            ('OK', [b'12 13']),
-            ('OK', [b'13 14']),
+            ('OK', [b'12 13 14 15']),
             ('OK', [(f'1 (UID {uid} BODY[])'.encode(),
-                     'From: a@example.test\r\nSubject: Redakcja – Recenzje\r\n'.encode('utf-8'))
-                    for uid in (12, 13, 14)]),
+                     f'From: a@example.test\r\nSubject: {subject}\r\n'.encode('utf-8'))
+                    for uid, subject in subjects.items()]),
         ]
         with patch.object(self.recruitment, 'get_password', return_value='test'):
             result = read_headers(self.recruitment, recruitment_roles=['editors', 'reviewers'])
         self.assertEqual(result['total'], 3)
-        self.assertEqual(result['rows'][0]['subject'], 'Redakcja – Recenzje')
-        self.assertEqual(client.uid.call_args.args[1], '12,13,14')
+        self.assertEqual([row['subject'] for row in result['rows']], [subjects[14], subjects[13], subjects[12]])
+        self.assertEqual(client.uid.call_args_list[0].args, ('SEARCH', None, 'UID', '1:*', 'SUBJECT', '"REKRUTACJA"'))
+        self.assertEqual(client.uid.call_args.args[1], '12,13,14,15')
         client.store.assert_not_called()
 
     @patch('core.services.mailbox.imaplib.IMAP4_SSL')
-    def test_all_search_has_no_subject_filter_and_preserves_complete_subject(self, imap):
+    def test_only_first_recruitment_messages_without_replies_or_forwards(self, imap):
+        """Bez filtra ról: tylko wiadomości z tematem zaczynającym się od „REKRUTACJA” (dowolna wielkość liter, spacje
+        na początku); odpowiedzi, przekazania i tematy z tym słowem w środku są pomijane także w liczniku i stronach."""
+        client = fake_imap(imap)
+        subjects = {
+            1: 'REKRUTACJA – Jan Nowak – Redakcja', 2: 'Rekrutacja – Anna – Korekta', 3: '  rekrutacja: Lektor',
+            4: 'Re: REKRUTACJA – Jan Nowak – Redakcja', 5: 'RE: Rekrutacja – Anna', 6: 'Odp: REKRUTACJA – Lektor',
+            7: 'Fwd: REKRUTACJA – Jan', 8: 'PD: REKRUTACJA – Jan', 9: 'Pytanie o REKRUTACJA', 10: 'REKRUTACJAX',
+            11: 'Rekrutacyjne pytanie',
+        }
+        client.uid.side_effect = [
+            ('OK', [' '.join(map(str, subjects)).encode()]),
+            ('OK', [(f'1 (UID {uid} BODY[])'.encode(), f'Subject: {subject}\r\n'.encode('utf-8'))
+                    for uid, subject in subjects.items()]),
+        ]
+        with patch.object(self.recruitment, 'get_password', return_value='test'):
+            result = read_headers(self.recruitment, recruitment_roles=[], sent_since='2026-10-02')
+        self.assertEqual((result['total'], [row['uid'] for row in result['rows']]), (3, [3, 2, 1]))
+        self.assertEqual(client.uid.call_args_list[0].args,
+                         ('SEARCH', None, 'UID', '1:*', 'SENTSINCE', '02-Oct-2026', 'SUBJECT', '"REKRUTACJA"'))
+        self.assertIn('Korekta', result['rows'][1]['subject'])
+
+    def test_first_recruitment_mail_helper(self):
+        from core.services.mailbox import first_recruitment_mail
+        cases = {'REKRUTACJA – Jan': True, 'rekrutacja': True, ' Rekrutacja: Anna': True, 'REKRUTACJA_1': False,
+                 'Re: REKRUTACJA – Jan': False, 'Odp: Rekrutacja': False, 'Fw: REKRUTACJA': False,
+                 'Rekrutacyjne': False, '': False, None: False}
+        for subject, expected in cases.items():
+            with self.subTest(subject=subject):
+                self.assertEqual(first_recruitment_mail(subject), expected)
+
+    @patch('core.services.mailbox.imaplib.IMAP4_SSL')
+    def test_all_roles_search_uses_subject_prefix_and_preserves_complete_subject(self, imap):
         client = fake_imap(imap)
         client.uid.side_effect = [('OK', [b'12']), ('OK', [(b'1 (UID 12 BODY[])', sample()['raw'])])]
         with patch.object(self.recruitment, 'get_password', return_value='test'):
             result = read_headers(self.recruitment, recruitment_roles=[])
-        self.assertEqual(client.uid.call_args_list[0].args, ('SEARCH', None, 'UID', '1:*'))
+        self.assertEqual(client.uid.call_args_list[0].args, ('SEARCH', None, 'UID', '1:*', 'SUBJECT', '"REKRUTACJA"'))
         self.assertIn('Korekta audiobooków – zgłoszenie', result['rows'][0]['subject'])
 
     @patch('core.services.mailbox_email_copy.read_headers')
@@ -371,7 +406,7 @@ class HeaderReadingErrorTests(SimpleTestCase):
     def test_rejected_searches(self, imap):
         client = fake_imap(imap)
         client.uid.return_value = ('NO', [b''])
-        self.assertIn('wyszukiwanie ról', self.read(imap, recruitment_roles=['editors']))
+        self.assertIn('wyszukiwanie wiadomości rekrutacyjnych', self.read(imap, recruitment_roles=['editors']))
         self.assertIn('wyszukiwanie tematu w UTF-8', self.read(imap, subject_filter='Test'))
         self.assertIn('Nie udało się odczytać listy', self.read(imap))
         client.uid.side_effect = imaplib.IMAP4.error('BADCHARSET')

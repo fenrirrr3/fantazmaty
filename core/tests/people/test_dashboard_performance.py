@@ -13,8 +13,8 @@ from workflow.models import WorkflowRoleAssignment as A, WorkflowStage as S
 
 # Liczba zapytań pulpitu koordynatora z pracą w toku, oczekującą, rezerwacją i zaległościami
 # (sesja, konto, uprawnienia, klasyfikacja tekstów, listy pulpitu, belka zaległości, recenzje, urlopy, nabór,
-# przyciski motywów sezonowych w stopce).
-COORDINATOR_DASHBOARD_QUERIES = 28
+# przyciski motywów sezonowych w stopce, przydziały korekty poskładowej).
+COORDINATOR_DASHBOARD_QUERIES = 29
 
 
 class DashboardQueryCountTests(TestCase):

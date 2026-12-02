@@ -47,6 +47,7 @@ def home(request):
 
     pending_reviews = _pending_reviews(request.user)
     overdue = _overdue_work(request.user, today) if coordinator else None
+    post_layout_active, post_layout_reserved = _post_layout_tasks(request.user)
     return render(
         request,
         "core/home.html",
@@ -63,6 +64,11 @@ def home(request):
             "reserved_assignment_count": (
                 workflow_summary["reserved_assignment_count"]
             ),
+            # Korekta poskładowa w tych samych licznikach i listach: „W trakcie” – w toku, „Przydzielony” – rezerwacja.
+            "post_layout_active": post_layout_active,
+            "post_layout_reserved": post_layout_reserved,
+            "active_total_count": workflow_summary["active_stage_count"] + len(post_layout_active),
+            "reserved_total_count": workflow_summary["reserved_assignment_count"] + len(post_layout_reserved),
             "reviewer_load": reviewer_workload(request.user),
             "leave_information": user_leave_information(request.user),
             "search_form": GlobalSearchForm(user=request.user),
@@ -81,6 +87,19 @@ def home(request):
             "pending_notification_count": frontend_scope(Review.objects).awaiting_notification().count() if request.user.is_superuser else 0,
         },
     )
+
+
+def _post_layout_tasks(user):
+    """Własne przydziały korekty poskładowej: (w trakcie, przydzielone); zakończone, usunięte i historyczne pomijamy.
+
+    Jedno zapytanie; przydziałów jest kilka, więc listy na Pulpicie pokazują je w całości (bez „Pokaż kolejne”)."""
+    from core.models import PostLayoutAssignment
+    Status = PostLayoutAssignment.Status
+    rows = list(PostLayoutAssignment.objects.present().filter(
+        proofreader=user, historical=False, status__in=(Status.IN_PROGRESS, Status.ASSIGNED))
+        .select_related("anthology").order_by("assigned_start", "pk"))
+    return ([row for row in rows if row.status == Status.IN_PROGRESS],
+            [row for row in rows if row.status == Status.ASSIGNED])
 
 
 OVERDUE_VISIBLE = 3  # widoczne od razu; reszta do OVERDUE_ON_DASHBOARD po rozwinięciu

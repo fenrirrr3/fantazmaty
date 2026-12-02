@@ -62,6 +62,16 @@ def _positive(value):
     return value
 
 
+RECRUITMENT_PREFIX = 'REKRUTACJA'
+
+
+def first_recruitment_mail(subject):
+    """Pierwsza wiadomość z formularza rekrutacji: temat zaczyna się od „REKRUTACJA” (wielkość liter bez znaczenia).
+
+    Odpowiedzi i przekazania („Re:”, „Odp:”, „Fwd:”, „PD:”) mają przedrostek przed tym słowem, więc nie pasują."""
+    return re.match(rf'\s*{RECRUITMENT_PREFIX}(?!\w)', subject or '', re.IGNORECASE) is not None
+
+
 def _header_rows(client, uids, *, recruitment=False):
     """Read headers in bounded batches; never fetch bodies for list filtering."""
     rows = {}
@@ -163,17 +173,12 @@ def read_headers(config, cursor=None, excluded=None, subject_filter="", *, recru
         # Stable upper UID excludes arrivals after the first page. UID search
         # remains correct if another mail client deletes messages meanwhile.
         uid_range = f'1:{anchor}' if anchor else '1:*'
-        if recruitment_roles:
-            # IMAP SUBJECT is a case-insensitive substring search. Union retains
-            # messages matching several selected roles without duplicating them.
-            matching = set()
-            for role in dict.fromkeys(recruitment_roles):
-                quoted = ('"' + role_labels[role] + '"').encode('utf-8')
-                status, blocks = client.uid('SEARCH', 'CHARSET', 'UTF-8', 'UID', uid_range, *date_search, 'SUBJECT', quoted)
-                if status != 'OK':
-                    raise MailboxError('Serwer odrzucił wyszukiwanie ról w temacie wiadomości.')
-                matching.update(uid for block in blocks or [] if block for uid in block.split())
-            status, data = 'OK', [b' '.join(matching)]
+        if recruitment_roles is not None:
+            # Rekrutacja: tylko pierwsze wiadomości z formularza. SUBJECT w IMAP szuka fragmentu tematu bez względu
+            # na wielkość liter (znajdzie też „Re: REKRUTACJA”), więc początek tematu i role sprawdzamy po nagłówkach.
+            status, data = client.uid('SEARCH', None, 'UID', uid_range, *date_search, 'SUBJECT', f'"{RECRUITMENT_PREFIX}"')
+            if status != 'OK':
+                raise MailboxError('Serwer odrzucił wyszukiwanie wiadomości rekrutacyjnych w temacie.')
         elif subject_filter:
             phrase = f'Nabór: „{subject_filter}”'
             quoted = ('"' + phrase.replace('\\', '\\\\').replace('"', '\\"') + '"').encode('utf-8')
@@ -196,14 +201,14 @@ def read_headers(config, cursor=None, excluded=None, subject_filter="", *, recru
             excluded_uids = set(excluded(validity))
             uids = [uid for uid in uids if uid not in excluded_uids]
         exact_headers = None
-        if recruitment_roles:
+        if recruitment_roles is not None:
             from core.recruitment_message import roles_in_subject
-            # SUBJECT is only a broad prefilter. Exact matching must precede
+            # SUBJECT is only a broad prefilter. Exact matching (first message, roles) must precede
             # counting and pagination, and is shared by email-copy requests.
             requested_roles = set(recruitment_roles)
             exact_headers = _header_rows(client, uids, recruitment=True)
-            uids = [uid for uid in uids if uid in exact_headers and
-                    requested_roles.intersection(roles_in_subject(exact_headers[uid]['subject']))]
+            uids = [uid for uid in uids if uid in exact_headers and first_recruitment_mail(exact_headers[uid]['subject'])
+                    and (not requested_roles or requested_roles.intersection(roles_in_subject(exact_headers[uid]['subject'])))]
         candidates = uids
         newer = bool(cursor and cursor['direction'] == 'newer')
         if cursor:

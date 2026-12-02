@@ -25,6 +25,7 @@ from core.services.mailbox_import import (
     blacklisted_addresses, mark_blacklisted, sender_address,
 )
 from core.services.document_converter import ConversionError
+from core.services.docx_preview import message_docx
 from core.services.recruitment_samples import parse_sample
 from core.services.reviews import import_reviews
 from core.views.mailbox_common import (IGNORED_MESSAGES, copied_emails, load_signed, preview_data, signed, stored_headers,
@@ -187,16 +188,30 @@ def _download(request, action, config, key, context, sent_since):
     tokens = confirmation['warnings'] if confirmation else {}
     approved = bool(confirmation and request.POST.get('approve') == 'on')
     messages = filter_valid_messages(messages, config, validity, request.user, skipped_errors)
+    # DOCX: podgląd treści i dane autora z formularza w pliku. Wiadomość z takim plikiem jest wstrzymana – bez pobrania,
+    # przetwarzania i zapisu zgłoszenia (w „Pobrano” zostaje „Nie”), dopóki koordynator nie zaakceptuje ostrzeżenia.
+    # Akceptacja jest częścią podglądu (jak wybory przy czarnej liście): jej zmiana wymaga nowego podglądu.
+    requested = set(request.POST.getlist('accept_author_data'))
+    for message in messages:
+        message['docx_files'] = [] if message['future_rejection'] else message_docx(message)
+        message['author_data'] = [dict(item, file=docx['name']) for docx in message['docx_files'] for item in docx['author_data']]
+        message['author_data_accepted'] = bool(message['author_data']) and str(message['uid']) in requested
+        message['withheld'] = bool(message['author_data']) and not message['author_data_accepted']
+    accepted_authors = sorted(message['uid'] for message in messages if message['author_data_accepted'])
+    if confirmation and confirmation.get('author_data', []) != accepted_authors:
+        confirmation, approved, tokens = None, False, {}
+        context['error'] = 'Zmieniono akceptację plików z danymi autora. Sprawdź nowy podgląd i zatwierdź go ponownie.'
     future = [message for message in messages if message['future_rejection']]
+    withheld = [message for message in messages if message['withheld']]
     accepted, rebuild_warnings = [], []
-    to_package = [message for message in messages if not message['future_rejection']]
+    to_package = [message for message in messages if not message['future_rejection'] and not message['withheld']]
     archive = None
     try:
         if to_package:
             archive = package_messages(to_package, clean=context['clean'], convert=context['convert'],
                 rebuild=context['rebuild'], allow_rebuild_omissions=request.POST.get('allow_rebuild_omissions') == 'on',
                 skipped_errors=skipped_errors, accepted=accepted, rebuild_warnings=rebuild_warnings)
-        kept = {message['uid'] for message in [*accepted, *future]}
+        kept = {message['uid'] for message in [*accepted, *future, *withheld]}
         messages = [message for message in messages if message['uid'] in kept]
         selected = [message['uid'] for message in messages]
         digest = [[m['uid'], m['digest']] for m in messages]
@@ -204,10 +219,13 @@ def _download(request, action, config, key, context, sent_since):
             approved = False
             tokens = {}
             context['error'] = 'Pominięto wiadomości z błędami. Sprawdź nowy podgląd i zatwierdź pozostałe zgłoszenia.'
-        forms = prepare_forms(messages, config, validity, request.user, tokens, approved)
+        saved = [message for message in messages if not message['withheld']]
+        forms = prepare_forms(saved, config, validity, request.user, tokens, approved)
         hard_errors = [describe_import_error(e, form.mail_sources) for form in forms for field, errors in form.errors.items()
                        if field != 'confirm_submission_warnings' for e in errors]
         rows = (context.get('result') or {}).get('rows', [])
+        context['docx_shown'] = any(message['docx_files'] for message in messages)
+        context['author_data_messages'] = [message for message in messages if message['author_data']]
         context.update(preview_messages=messages, forms=forms, selection=request.POST['selection'],
                        selected=selected, hard_errors=hard_errors,
                        skipped_errors=[with_senders(error, rows) for error in skipped_errors])
@@ -222,9 +240,16 @@ def _download(request, action, config, key, context, sent_since):
         context['preview_token'] = signed({
             'user': request.user.pk, 'mailbox': key, 'sent_since': sent_since, 'digest': digest, 'warnings': warnings,
             'clean': context['clean'], 'convert': context['convert'], 'rebuild': context['rebuild'],
-            'choices': {uid: value for uid, value in decisions.items() if int(uid) in selected}}, 'mailbox-preview')
-        if action == 'confirm' and approved and messages and not rebuild_warnings and all(form.is_valid() for form in forms):
-            response = _save(request, config, key, validity, messages, tokens, context, archive)
+            'choices': {uid: value for uid, value in decisions.items() if int(uid) in selected},
+            'author_data': accepted_authors}, 'mailbox-preview')
+        if action == 'confirm' and approved and messages and not saved:
+            context['error'] = ('Niczego nie pobrano: wszystkie wybrane pliki zawierają dane autora. Zaakceptuj ostrzeżenie '
+                                'przy pliku, aby go pobrać.')
+        elif action == 'confirm' and approved and messages and not rebuild_warnings and all(form.is_valid() for form in forms):
+            response = _save(request, config, key, validity, saved, tokens, context, archive)
+            if withheld:
+                notifications.warning(request, f'Wstrzymano wiadomości z danymi autora w pliku: {len(withheld)}. '
+                                               'Nie zostały pobrane ani przetworzone (Pobrano: Nie).')
             archive = None  # ZIP należy już do odpowiedzi, która zamknie go po wysłaniu.
             return response
         if action == 'confirm' and not approved and not context.get('error'):

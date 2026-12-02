@@ -30,7 +30,7 @@ class CoreTestDataMixin:
 def sample(uid=12, html=False, attachment=False):
     msg = EmailMessage()
     msg['From'] = 'Kandydat <candidate@example.test>'
-    msg['Subject'] = f'Redakcja, Korekta audiobooków – zgłoszenie {uid}'
+    msg['Subject'] = f'REKRUTACJA – Redakcja, Korekta audiobooków – zgłoszenie {uid}'
     msg['Date'] = 'Thu, 8 Oct 2026 10:20:00 +0200'
     if html:
         msg.set_content('<html><body><p>Moje zgłoszenie</p><script>alert(1)</script><img src="https://remote.invalid/tracker">Drugi akapit</body></html>', subtype='html')
