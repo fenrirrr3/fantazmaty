@@ -1,0 +1,34 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Odświeżenie z CMS-u | Szukajka WWW | Fantazmaty CMS{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'core/site-www.css' %}">{% endblock %}
+{% block content %}
+<header class="page-header"><h1 class="page-title">Szukajka WWW – odświeżenie danych z CMS-u</h1><p class="page-description">Porównanie tytułów, autorów, gatunków i tagów zapisanych w katalogu z obecnymi danymi CMS-u (dla wpisów powiązanych z tekstem albo powieścią, także w antologiach wyłączonych). „Odśwież z CMS-u” zastępuje zapisane dane tymi z CMS-u – znikają m.in. gatunki i tagi po zmianie nazwy lub scaleniu w słowniku. Pusty tytuł, autor, gatunki lub tagi w CMS-ie nie kasują zapisanych. Wpisy spoza CMS-u zostają bez zmian. Po zapisie odśwież stronę, żeby pobrała nowe dane.</p></header>
+<section class="card"><div class="card-body">
+<h2>Podsumowanie</h2>
+<dl class="site-catalog-counters" aria-label="Wynik sprawdzenia">
+<div class="site-catalog-counter"><dt>Do odświeżenia</dt><dd>{{ plan.changes|length }}</dd></div>
+<div class="site-catalog-counter"><dt>Sprawdzone wpisy z CMS-u</dt><dd>{{ plan.checked }}</dd></div>
+<div class="site-catalog-counter"><dt>Wpisy spoza CMS-u</dt><dd>{{ plan.manual }}</dd></div>
+</dl>
+{% if plan.has_changes %}<form method="post" class="site-www-form">{% csrf_token %}<input type="hidden" name="plan" value="{{ plan_token }}">
+<div class="actions"><button type="submit" class="primary-button">Odśwież z CMS-u</button><a class="secondary-button" href="{% url 'core:site_catalog' %}">Wróć bez zmian</a></div>
+</form>{% else %}<p class="muted-text">Brak zmian – dane w katalogu są zgodne z CMS-em.</p>
+<div class="actions"><a class="secondary-button" href="{% url 'core:site_catalog' %}">Wróć</a></div>{% endif %}
+</div></section>
+{% if plan.changes %}<section class="card"><div class="card-body">
+<h2>Zmiany do zapisania <span class="site-www-count">{{ plan.changes|length }}</span></h2>
+<div class="table-container"><table class="data-table site-catalog-table" data-pagination="off">
+<thead><tr><th>Antologia</th><th>Opowiadanie</th><th>Zmiany (zapisane → z CMS-u)</th></tr></thead>
+<tbody>{% for change in plan.changes %}<tr>
+<td>{{ change.anthology.display_title }}</td><td>{{ change.story.title }}</td>
+<td><ul class="site-catalog-changes">{% for field in change.fields %}<li><strong>{{ field.label }}:</strong> {{ field.before|default:"–" }} → {{ field.after|default:"–" }}</li>{% endfor %}</ul></td>
+</tr>{% endfor %}</tbody></table></div>
+</div></section>{% endif %}
+{% if plan.kept %}<section class="card"><div class="card-body">
+<h2>Zostają zapisane <span class="site-www-count">{{ plan.kept|length }}</span></h2>
+<details class="site-catalog-warning-list"><summary>Wpisy z pustymi gatunkami lub tagami w CMS-ie ({{ plan.kept|length }})</summary><ul>
+{% for item in plan.kept %}<li>{{ item.anthology.display_title }} – {{ item.story.title }} <span class="muted-text">({{ item.fields|join:", " }} z katalogu)</span></li>{% endfor %}
+</ul></details>
+</div></section>{% endif %}
+{% endblock %}

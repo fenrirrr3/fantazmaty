@@ -82,6 +82,7 @@ LABELS = {
     'site_www': 'Ekipa WWW', 'site_team_api': 'Pobranie ekipy przez stronę WWW',
     'site_catalog': 'Szukajka WWW', 'site_catalog_update': 'Aktualizacja antologii w szukajce WWW',
     'site_catalog_update_all': 'Aktualizacja wszystkich antologii w szukajce WWW',
+    'site_catalog_refresh': 'Odświeżenie danych szukajki WWW z CMS-u',
     'site_catalog_api': 'Pobranie katalogu szukajki przez stronę WWW',
     'site_listen': 'Słuchaj WWW', 'site_listen_api': 'Pobranie nagrań strony „Słuchaj” przez stronę WWW',
     'index': 'Panel administracyjny', 'app_list': 'Sekcja panelu administracyjnego',

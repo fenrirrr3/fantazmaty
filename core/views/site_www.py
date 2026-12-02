@@ -19,10 +19,10 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from core.permissions import superuser_required
-from core.site_catalog import (PLAN_SALT, anthology_entry, apply_add, apply_update, apply_update_all,
+from core.site_catalog import (PLAN_SALT, anthology_entry, apply_add, apply_refresh, apply_update, apply_update_all,
                                candidate_anthologies, catalog_anthologies, catalog_counts, catalog_payload,
-                               catalog_warnings, plan_add, plan_digest, plan_update, plan_update_all,
-                               plans_digest, update_blocked_reason)
+                               catalog_warnings, plan_add, plan_digest, plan_refresh, plan_update, plan_update_all,
+                               plans_digest, refresh_digest, update_blocked_reason)
 from core.inflection import count_text
 from core.site_listen import (RECORDING_FORMS, add_anthology, candidate_anthologies as listen_candidates,
                               link_listen_to_cms, listen_counts, listen_data, listen_payload)
@@ -272,6 +272,34 @@ def site_catalog_update_all(request):
         'overview': overview, 'plan_token': _plan_token(overview['changed'], plans_digest),
     }, status=status)
 
+
+
+@never_cache
+@login_required
+@require_http_methods(['GET', 'POST'])
+@superuser_required
+def site_catalog_refresh(request):
+    """Podgląd różnic między danymi zapisanymi w katalogu a CMS-em (tytuł, autor, gatunki, tagi wpisów powiązanych);
+    POST „Odśwież z CMS-u” zapisuje dane z CMS-u, jeśli nie zmieniły się od podglądu. Wpisy spoza CMS-u – bez zmian."""
+    status = 200
+    with transaction.atomic():
+        if request.method == 'POST':
+            # Równoczesne odświeżenia i aktualizacje katalogu wykonują się po kolei.
+            list(SiteCatalogAnthology.objects.select_for_update().values_list('pk', flat=True))
+        plan = plan_refresh()
+        if request.method == 'POST':
+            if not plan['has_changes']:
+                messages.info(request, 'Brak zmian – dane w katalogu są zgodne z CMS-em.')
+                return redirect('core:site_catalog')
+            if _plan_matches(request.POST.get('plan'), plan, refresh_digest):
+                changed = apply_refresh(plan)
+                messages.success(request, f'Odświeżono dane z CMS-u: {count_text(changed, STORY_FORMS)}.')
+                return redirect('core:site_catalog')
+            messages.error(request, 'Dane w CMS-ie zmieniły się od podglądu – sprawdź je ponownie.')
+            status = 409
+    return render(request, 'core/site_catalog_refresh.html', {
+        'plan': plan, 'plan_token': _plan_token(plan, refresh_digest),
+    }, status=status)
 
 # --- Słuchaj WWW ----------------------------------------------------------------------------------------------------
 

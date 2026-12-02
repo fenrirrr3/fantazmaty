@@ -1,8 +1,9 @@
 """Szukajka WWW: katalog opowiadań dla wyszukiwarki na fantazmaty.pl/czytaj/szukaj/.
 
 Ten sam słownik dla endpointu i podglądu w zakładce, dopasowanie wpisów katalogu do antologii i tekstów CMS-u
-oraz dodawanie z CMS-u nowych antologii i opowiadań (plan bez zapisu → zastosowanie w jednej transakcji). Do JSON-a
-trafiają wyłącznie tytuły, podpisy autorów, gatunki i tagi – nigdy e-maile ani dane wewnętrzne.
+oraz dodawanie z CMS-u nowych antologii i opowiadań i odświeżanie zapisanych danych wpisów (plan bez zapisu →
+zastosowanie w jednej transakcji). Do JSON-a trafiają wyłącznie tytuły, podpisy autorów, gatunki i tagi – nigdy
+e-maile ani dane wewnętrzne.
 
 Dane na żywo: dla wpisów powiązanych z CMS-em JSON bierze nazwę antologii z ``Anthology.title``, a tytuł i autora
 opowiadania z tekstu (``cms_entry``) albo – dla powieści – z ``NovelProfile`` (``novel_entry``); gatunki i tagi
@@ -360,6 +361,74 @@ def plans_digest(plans):
 def apply_update_all(plans):
     """Stosuje wszystkie plany w jednej transakcji (``apply_update`` po kolei); zwraca liczby antologii i opowiadań."""
     return {'anthologies': len(plans), 'added': sum(apply_update(plan) for plan in plans)}
+
+
+# --- odświeżenie zapisanych danych z CMS-u ---------------------------------------------------------------------------
+
+REFRESH_FIELDS = (('title', 'tytuł'), ('author', 'autor'), ('genres', 'gatunki'), ('tags', 'tagi'))
+
+
+def refreshed_values(story, source):
+    """Dane wpisu po odświeżeniu z CMS-u: tytuł i autor z CMS-u (pusty w CMS-ie – zapisany), gatunki i tagi dokładnie
+    jak w CMS-ie (usuwa nieaktualne, np. po zmianie nazwy w słowniku); pusta lista w CMS-ie – zapisane zostają."""
+    return {'title': (source['tytul'] or story.title)[:255], 'author': (source['autor'] or story.author)[:255],
+            'genres': source['gatunki'] or story.genre_list, 'tags': source['tagi'] or story.tag_list}
+
+
+def _saved_values(story):
+    return {'title': story.title, 'author': story.author, 'genres': story.genre_list, 'tags': story.tag_list}
+
+
+def _shown(value):
+    return ', '.join(value) if isinstance(value, list) else value
+
+
+def plan_refresh():
+    """Odświeżenie zapisanych danych wpisów powiązanych z CMS-em (bez zapisu): ``changes`` – wpisy, których zapisane
+    tytuł, autor, gatunki albo tagi różnią się od CMS-u (pola przed i po), ``kept`` – wpisy, którym zostają zapisane
+    gatunki lub tagi, bo w CMS-ie są puste, ``checked`` – liczba sprawdzonych wpisów powiązanych, ``manual`` –
+    wpisy spoza CMS-u (nietknięte). Obejmuje także antologie wyłączone."""
+    plan = {'changes': [], 'kept': [], 'checked': 0, 'manual': 0}
+    for item in catalog_anthologies(include_disabled=True):
+        for story in item.stories.all():
+            source = cms_source(story)
+            if source is None:
+                plan['manual'] += 1
+                continue
+            plan['checked'] += 1
+            before, after = _saved_values(story), refreshed_values(story, source)
+            empty = [label for key, field, label in (('gatunki', 'genres', 'gatunki'), ('tagi', 'tags', 'tagi'))
+                     if not source[key] and before[field]]
+            if empty:
+                plan['kept'].append({'anthology': item, 'story': story, 'fields': empty})
+            if before != after:
+                plan['changes'].append({
+                    'anthology': item, 'story': story, 'values': after,
+                    'fields': [{'label': label, 'before': _shown(before[field]), 'after': _shown(after[field])}
+                               for field, label in REFRESH_FIELDS if before[field] != after[field]]})
+    plan['has_changes'] = bool(plan['changes'])
+    return plan
+
+
+def refresh_digest(plan):
+    """Skrót zmian odświeżenia: zastosowanie wymaga tych samych wartości co podgląd."""
+    data = [[change['story'].pk, change['values']] for change in plan['changes']]
+    return hashlib.sha256(json.dumps(data, ensure_ascii=False).encode()).hexdigest()[:32]
+
+
+@transaction.atomic
+def apply_refresh(plan):
+    """Zapisuje dane z CMS-u we wpisach z planu (tylko zmienione pola); zwraca liczbę zmienionych wpisów."""
+    touched = {}
+    for change in plan['changes']:
+        values = change['values']
+        SiteCatalogStory.objects.filter(pk=change['story'].pk).update(
+            title=values['title'], author=values['author'],
+            genres='\n'.join(values['genres']), tags='\n'.join(values['tags']))
+        touched[change['anthology'].pk] = change['anthology']
+    for item in touched.values():
+        item.save(update_fields=['updated_at'])
+    return len(plan['changes'])
 
 
 # --- ostrzeżenia -----------------------------------------------------------------------------------------------------

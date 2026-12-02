@@ -1,12 +1,13 @@
 """Synchronizacja katalogu szukajki z CMS-em: plan bez zapisu i jego zastosowanie (nowe opowiadania, raport wpisów
 wycofanych i niepowiązanych), tylko antologie Gotowe spoza Ekstraktów, powieść jako jedna pozycja z danych powieści,
-dodanie antologii z CMS-u i ostrzeżenia zakładki (na danych na żywo)."""
+dodanie antologii z CMS-u, odświeżenie zapisanych danych wpisów z CMS-u i ostrzeżenia zakładki (na danych na żywo)."""
 from django.test import TestCase
 
 from authors.models import Author
-from core.site_catalog import (apply_add, apply_update, candidate_anthologies, catalog_warnings, cms_texts, plan_add,
-                               plan_digest, plan_update, split_genres, story_entry)
-from core.site_models import SiteCatalogAnthology
+from core.site_catalog import (apply_add, apply_refresh, apply_update, candidate_anthologies, catalog_warnings, cms_texts,
+                               plan_add, plan_digest, plan_refresh, plan_update, refresh_digest, split_genres,
+                               story_entry)
+from core.site_models import SiteCatalogAnthology, SiteCatalogStory
 from texts.models import Anthology, ForeignAuthor, NovelProfile, Text, TextTranslation
 from workflow.models import WorkflowStage
 
@@ -197,6 +198,79 @@ def plan_add_or_update(catalog):
     """Wszystkie pozycje, które Szukajka zbudowałaby z CMS-u dla antologii wpisu katalogu."""
     from core.site_catalog import cms_entries
     return cms_entries(catalog.anthology)
+
+
+class PlanRefreshTests(CatalogSyncDataMixin, TestCase):
+    SAVED = {'genres': 'fantasy\nbaśń', 'tags': 'Smoki\nręcznie dodany'}
+
+    def saved(self, item):
+        item.refresh_from_db()
+        return item.title, item.author, item.genre_list, item.tag_list
+
+    def test_plan_then_apply_replaces_saved_data_with_cms(self):
+        """Plan (bez zapisu): powiązany wpis z innym tytułem, gatunkami i tagami – zmiany pól przed i po (autor zgodny
+        – pominięty); wpis spoza CMS-u policzony i nietknięty. Zastosowanie zapisuje dane z CMS-u (znika ręczny tag
+        i stary gatunek), JSON pokazuje już tylko CMS; drugi plan bez zmian, inny skrót."""
+        manual = self.saved(self.manual)
+        plan = plan_refresh()
+        self.assertEqual((plan['checked'], plan['manual'], plan['kept'], plan['has_changes']), (1, 1, [], True))
+        [change] = plan['changes']
+        self.assertEqual((change['anthology'], change['story']), (self.catalog, self.story))
+        self.assertEqual(change['fields'], [
+            {'label': 'tytuł', 'before': 'Jajo smocze', 'after': 'Smocze jajo'},
+            {'label': 'gatunki', 'before': 'fantasy, baśń', 'after': 'Fantasy, groza, weird fiction'},
+            {'label': 'tagi', 'before': 'Smoki, ręcznie dodany', 'after': 'smoki, magia, Łódź'}])
+        self.assertEqual(self.saved(self.story)[0], 'Jajo smocze')
+        digest = refresh_digest(plan)
+        self.assertEqual(apply_refresh(plan), 1)
+        expected = ('Smocze jajo', 'Jan Kowalski, A. N. Pióro', ['Fantasy', 'groza', 'weird fiction'],
+                    ['smoki', 'magia', 'Łódź'])
+        self.assertEqual(self.saved(self.story), expected)
+        self.assertEqual(self.saved(self.manual), manual)
+        self.assertEqual(story_entry(self.story), dict(zip(('tytul', 'autor', 'gatunki', 'tagi'), expected)))
+        again = plan_refresh()
+        self.assertEqual((again['changes'], again['has_changes']), ([], False))
+        self.assertNotEqual(refresh_digest(again), digest)
+        self.assertEqual(apply_refresh(again), 0)
+
+    def test_empty_cms_values_keep_saved_ones(self):
+        """Tabela: nowa nazwa gatunku zastępuje zapisane; puste gatunki albo tagi w CMS-ie zostawiają zapisane
+        (raport ``kept``); pusty tytuł w CMS-ie nie kasuje zapisanego tytułu."""
+        cases = (
+            ('nowa nazwa gatunku', {'genre': 'postapo', 'tags': 'smoki'}, ['postapo'], ['smoki'], []),
+            ('puste gatunki w CMS-ie', {'genre': '', 'tags': 'smoki'}, ['fantasy', 'baśń'], ['smoki'], ['gatunki']),
+            ('puste tagi w CMS-ie', {'genre': 'fantasy', 'tags': ''}, ['fantasy'], ['Smoki', 'ręcznie dodany'],
+             ['tagi']),
+            ('wszystko puste', {'genre': '', 'tags': '', 'title': ''}, ['fantasy', 'baśń'],
+             ['Smoki', 'ręcznie dodany'], ['gatunki', 'tagi']),
+        )
+        for name, fields, genres, tags, kept in cases:
+            with self.subTest(name):
+                SiteCatalogStory.objects.filter(pk=self.story.pk).update(title='Jajo smocze', **self.SAVED)
+                Text.objects.filter(pk=self.known.pk).update(**{'title': 'Smocze jajo', **fields})
+                plan = plan_refresh()
+                self.assertEqual([item['fields'] for item in plan['kept']], [kept] if kept else [])
+                apply_refresh(plan)
+                title = 'Jajo smocze' if fields.get('title') == '' else 'Smocze jajo'
+                self.assertEqual(self.saved(self.story)[0::2], (title, genres))
+                self.assertEqual(self.saved(self.story)[3], tags)
+
+    def test_novel_position_and_disabled_anthology_are_refreshed(self):
+        """Pozycja powieści (bez tekstu) bierze dane z profilu powieści; wpisy antologii wyłączonej też są
+        odświeżane (niezależnie od statusu antologii); pozycja bez tekstu w zwykłej antologii jest spoza CMS-u."""
+        SiteCatalogAnthology.objects.filter(pk=self.catalog.pk).update(is_enabled=False)
+        novel = Anthology.objects.create(title='Smocza powieść', is_novel=True)
+        profile = NovelProfile.objects.get_or_create(anthology=novel)[0]
+        profile.genre, profile.tags = 'postapo', 'smoki'
+        profile.save()
+        profile.authors.add(Author.objects.create(first_name='Ewa', last_name='Lis'))
+        position = story(catalog_anthology('Smocza powieść', 2, anthology=novel), 'Stary tytuł', 'Ktoś',
+                         genres='postapokalipsa', tags='smoki\nstary')
+        plan = plan_refresh()
+        self.assertEqual((plan['checked'], plan['manual']), (2, 1))
+        self.assertEqual(apply_refresh(plan), 2)
+        self.assertEqual(self.saved(position), ('Smocza powieść', 'Ewa Lis', ['postapo'], ['smoki']))
+        self.assertEqual(self.saved(self.story)[0], 'Smocze jajo')
 
 
 class PlanAddTests(CatalogSyncDataMixin, TestCase):

@@ -1,6 +1,7 @@
 """Zakładka System → „Szukajka WWW”: dostęp tylko dla superusera, liczniki i ostrzeżenia, zapis adresu szukajki,
 dodanie antologii z CMS-u przez HTTP (podgląd → dodanie), aktualizacja (podgląd różnic → zastosuj), zbiorcza
-aktualizacja wszystkich antologii (tylko nowe opowiadania), ``?format=json`` identyczny z endpointem."""
+aktualizacja wszystkich antologii (tylko nowe opowiadania), odświeżenie zapisanych danych z CMS-u (podgląd → zapis),
+``?format=json`` identyczny z endpointem."""
 from unittest import mock
 
 from django.test import TestCase, override_settings
@@ -11,19 +12,20 @@ from core import site_catalog
 from core.site_models import SiteCatalogAnthology, SiteCatalogStory, SiteTeamSettings
 from fantazmaty.testing import create_member, create_superuser
 from people import roles
-from texts.models import Anthology
+from texts.models import Anthology, Text
 
 from .test_site_catalog_api import catalog_anthology, story
 from .test_site_catalog_sync import CatalogSyncDataMixin, text
 
 URL = reverse('core:site_catalog')
 UPDATE_ALL = reverse('core:site_catalog_update_all')
+REFRESH = reverse('core:site_catalog_refresh')
 
 
 class SiteCatalogAccessTests(TestCase):
     def test_only_superuser_opens_pages(self):
-        """Superuser dostaje 200 (zakładka, JSON, podgląd aktualizacji pojedynczej i zbiorczej); koordynator
-        i redaktor – 403 (także POST zbiorczej aktualizacji)."""
+        """Superuser dostaje 200 (zakładka, JSON, podgląd aktualizacji pojedynczej i zbiorczej, odświeżenia z CMS-u);
+        koordynator i redaktor – 403 (także POST zbiorczej aktualizacji i odświeżenia)."""
         book = Anthology.objects.create(title='Gotowa', status=Anthology.Status.READY)
         update = reverse('core:site_catalog_update', args=[catalog_anthology('Gotowa', 99, anthology=book).pk])
         cases = ((create_superuser('www-admin'), 200), (create_member('www-coordinator', roles.COORDINATOR), 403),
@@ -34,12 +36,14 @@ class SiteCatalogAccessTests(TestCase):
                                    ('json', self.client.get(URL, {'format': 'json'})),
                                    ('aktualizacja', self.client.get(update)),
                                    ('aktualizacja wszystkich', self.client.get(UPDATE_ALL)),
+                                   ('odświeżenie z CMS-u', self.client.get(REFRESH)),
                                    ('zapis adresu', self.client.post(URL, {'action': 'settings',
                                                                            'catalog_page_url': ''}))):
                 with self.subTest(user=user.username, page=name):
                     self.assertEqual(response.status_code, 302 if expected == 200 and name == 'zapis adresu' else expected)
             if expected == 403:
-                self.assertEqual(self.client.post(UPDATE_ALL, {'plan': 'x'}).status_code, 403)
+                for url in (UPDATE_ALL, REFRESH):
+                    self.assertEqual(self.client.post(url, {'plan': 'x'}).status_code, 403)
             if expected == 200:
                 page = self.client.get(URL)
                 self.assertEqual(html.fromstring(page.content).xpath(f'//nav//a[@href="{URL}"]/@aria-current'), ['page'])
@@ -301,3 +305,61 @@ class SiteCatalogUpdateAllTests(CatalogSyncDataMixin, TestCase):
         self.assertEqual(again.context['overview']['changed'], [])
         self.assertNotContains(again, 'name="plan"')
         self.assertContains(self.client.post(UPDATE_ALL, {}, follow=True), 'Brak zmian do zastosowania')
+
+
+class SiteCatalogRefreshTests(CatalogSyncDataMixin, TestCase):
+    """Odświeżenie z CMS-u: powiązany wpis z innym tytułem, gatunkami i tagami niż w CMS-ie; wpis spoza CMS-u."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.admin = create_superuser('www-admin')
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def snapshot(self):
+        return list(SiteCatalogStory.objects.order_by('pk').values_list('pk', 'title', 'author', 'genres', 'tags'))
+
+    def test_tab_button_and_preview_without_saving(self):
+        """Zakładka ma przycisk „Odśwież dane z CMS-u”; podgląd pokazuje liczniki i zmiany pól (zapisane → z CMS-u),
+        menu wskazuje Szukajkę WWW; nic nie zapisane."""
+        tab = html.fromstring(self.client.get(URL).content)
+        self.assertEqual(tab.xpath(f'//a[@href="{REFRESH}"]/text()'), ['Odśwież dane z CMS-u'])
+        before = self.snapshot()
+        page = self.client.get(REFRESH)
+        self.assertEqual(page.status_code, 200)
+        tree = html.fromstring(page.content)
+        self.assertEqual(tree.xpath(f'//nav//a[@href="{URL}"]/@aria-current'), ['page'])
+        counters = tree.xpath('//dl[@class="site-catalog-counters"]/div')
+        self.assertEqual([' '.join(node.xpath('.//text()')) for node in counters],
+                         ['Do odświeżenia 1', 'Sprawdzone wpisy z CMS-u 1', 'Wpisy spoza CMS-u 1'])
+        content = page.content.decode()
+        for expected in ('<strong>tytuł:</strong> Jajo smocze → Smocze jajo',
+                         '<strong>tagi:</strong> Smoki, ręcznie dodany → smoki, magia, Łódź', 'Odśwież z CMS-u'):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, content)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_apply_with_stale_preview_and_no_changes(self):
+        """Nieaktualny podgląd (zmiana tagów w CMS-ie) i podrobiony token – 409 bez zapisu; aktualny token zapisuje
+        dane z CMS-u z komunikatem; potem „Brak zmian” bez formularza, a POST tylko informuje."""
+        token = html.fromstring(self.client.get(REFRESH).content).xpath('//input[@name="plan"]/@value')[0]
+        Text.objects.filter(pk=self.known.pk).update(tags='smoki, postapo')
+        before = self.snapshot()
+        for name, value in (('nieaktualny', token), ('podrobiony', 'x'), ('brak', None)):
+            with self.subTest(name):
+                stale = self.client.post(REFRESH, {'plan': value} if value else {})
+                self.assertContains(stale, 'Dane w CMS-ie zmieniły się od podglądu', status_code=409)
+                self.assertEqual(self.snapshot(), before)
+        token = html.fromstring(stale.content).xpath('//input[@name="plan"]/@value')[0]
+        response = self.client.post(REFRESH, {'plan': token}, follow=True)
+        self.assertEqual(response.redirect_chain, [(URL, 302)])
+        self.assertContains(response, 'Odświeżono dane z CMS-u: 1 opowiadanie.')
+        self.story.refresh_from_db()
+        self.assertEqual((self.story.title, self.story.tag_list), ('Smocze jajo', ['smoki', 'postapo']))
+        self.assertEqual(self.snapshot()[1], before[1])
+        again = self.client.get(REFRESH)
+        self.assertContains(again, 'Brak zmian – dane w katalogu są zgodne z CMS-em.')
+        self.assertNotContains(again, 'name="plan"')
+        self.assertContains(self.client.post(REFRESH, {}, follow=True), 'Brak zmian – dane w katalogu')

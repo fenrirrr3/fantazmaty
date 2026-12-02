@@ -146,7 +146,8 @@ ROUTE_LEVELS = {
         'core:release_hidden_review', 'core:review_bulk_import', 'core:cyclic_recruitments', 'core:user_activity',
         'core:update_author_notification', 'core:copy_review_to_text', 'core:restart_text_workflow',
         'core:restore_withdrawn_text', 'core:add_author_note', 'core:split_mailing', 'core:site_www',
-        'core:site_catalog', 'core:site_catalog_update', 'core:site_catalog_update_all', 'core:site_listen',
+        'core:site_catalog', 'core:site_catalog_update', 'core:site_catalog_update_all', 'core:site_catalog_refresh',
+        'core:site_listen',
     ], SUPERUSER),
 }
 
