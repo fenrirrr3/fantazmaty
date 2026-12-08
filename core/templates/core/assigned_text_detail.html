@@ -348,6 +348,7 @@
                     {% endif %}
                 {% endfor %}
 
+                {% if short_return_path %}<p class="form-help">Koordynator redakcji cofnął tekst do redakcji. Wybierz dalszą drogę: przekaż tekst autorowi, od razu do kontroli albo do pierwszej weryfikacji (wtedy pełna ścieżka: W1 → autor → W2 → kontrola).</p>{% endif %}
                 <div class="actions workflow-action-buttons">
                     {% if can_send_to_first_verification %}
                         <form method="post" action="{% url 'core:send_to_first_verification_stage' text.pk %}">

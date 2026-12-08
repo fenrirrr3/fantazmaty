@@ -768,10 +768,12 @@ def text_detail_context(*, user, text):
         not any(s.repetition_id and not s.is_completed for s in stages) and not terminal and not later_phase
         and (coordinator or owned(Role.EDITOR))
     )
-    from workflow.services import completed_stage_exists, editing_follows_first_verification
-    # Po zwrocie przez koordynatora redakcji liczą się tylko weryfikacje wykonane po zwrocie (redakcja od zera).
+    from workflow.services import completed_stage_exists, editing_follows_first_verification, short_return_path
+    # Po zwrocie przez koordynatora redakcji liczą się tylko weryfikacje wykonane po zwrocie; do zakończenia
+    # pierwszej weryfikacji redaktor wybiera: autor, kontrola albo pełna ścieżka od W1.
     first_done = completed_stage_exists(text, StageType.FIRST_VERIFICATION)
     second_done = completed_stage_exists(text, StageType.SECOND_VERIFICATION)
+    short_path = short_return_path(text)
 
     can_start_first = bool(
         not any(s.repetition_id and not s.is_completed for s in stages) and not terminal and pending_first and not first_done
@@ -922,6 +924,7 @@ def text_detail_context(*, user, text):
         "can_manage_workflow": coordinator,
         "editor_assignment": _assignment_data(editor),
         "pending_editing": stage_row(pending_editing),
+        "short_return_path": bool(short_path and editing),
         "can_send_to_first_verification": bool(
             can_control and editing and not first_done
             and not verification_open_started
@@ -930,7 +933,7 @@ def text_detail_context(*, user, text):
         "can_resume_editing": can_resume,
         "is_extracts_workflow": extracts,
         "can_send_to_author": bool(
-            not extracts and can_control and editing and first_done and not verification_open
+            not extracts and can_control and editing and (first_done or short_path) and not verification_open
         ),
         "can_send_to_second_verification": bool(
             not extracts and can_control and editing and first_done and not second_done
@@ -942,7 +945,8 @@ def text_detail_context(*, user, text):
         ),
         # Ekstrakty: po pierwszej weryfikacji redakcja kończy się pierwszą korektą.
         "can_finish_editing": bool(
-            can_control and editing and (first_done if extracts else second_done) and not verification_open
+            can_control and editing and (first_done if extracts else second_done or short_path)
+            and not verification_open
         ),
     }
 

@@ -373,12 +373,18 @@ def _ensure_editing_phase(text):
 def last_return_to_editing(text):
     """Numer (pk) ostatniej kontroli koordynatora redakcji zakończonej zwrotem do redakcji w bieżącym przebiegu.
 
-    Zwrot zaczyna redakcję od zera: weryfikacje i praca autora sprzed niego nie są już zaliczane.
+    Weryfikacje i praca autora sprzed zwrotu nie są już zaliczane (``short_return_path`` – wybór dalszej drogi).
     """
     return WorkflowStage.objects.using(_database(text)).filter(
         text_id=text.pk, workflow_cycle=text.current_workflow_cycle, stage_type=StageType.EDITING_CONTROL,
         is_completed=True, send_to_proofreading=False,
     ).exclude(repetition__canceled_at__isnull=False).order_by('-pk').values_list('pk', flat=True).first()
+
+
+def short_return_path(text):
+    """Po zwrocie przez koordynatora redakcji, dopóki po zwrocie nie zakończono pierwszej weryfikacji, redaktor
+    wybiera: przekazanie autorowi, od razu do kontroli albo pełną ścieżkę od pierwszej weryfikacji."""
+    return bool(last_return_to_editing(text)) and not completed_stage_exists(text, StageType.FIRST_VERIFICATION)
 
 
 def completed_stage_exists(text, stage_type):
@@ -866,7 +872,7 @@ def send_text_to_author(text, user, started_at=None):
 
     transition_date = _transition_date(started_at)
 
-    if not completed_stage_exists(text, StageType.FIRST_VERIFICATION):
+    if not (completed_stage_exists(text, StageType.FIRST_VERIFICATION) or short_return_path(text)):
         raise ValidationError(
             "Tekst można przekazać autorowi dopiero po zakończeniu pierwszej weryfikacji."
         )
@@ -957,7 +963,7 @@ def finish_editing_to_coordinator(text, user, ended_at=None):
 
     transition_date = _transition_date(ended_at)
 
-    if not completed_stage_exists(text, StageType.SECOND_VERIFICATION):
+    if not (completed_stage_exists(text, StageType.SECOND_VERIFICATION) or short_return_path(text)):
         raise ValidationError(
             "Redakcję można zakończyć dopiero po zakończeniu drugiej weryfikacji."
         )

@@ -43,13 +43,16 @@ def editing_transition_choices(text):
         elif first_done:
             available.append(S.StageType.FIRST_PROOFREADING)
         return [(kind, labels[kind]) for kind in available]
+    from workflow.services import short_return_path
+    # Po zwrocie przez koordynatora (przed W1) – także autor albo od razu kontrola.
+    short = short_return_path(text)
     if not first_done and S.StageType.FIRST_VERIFICATION not in started:
         available.append(S.StageType.FIRST_VERIFICATION)
-    if first_done and S.StageType.AUTHOR_EDITING not in started:
+    if (first_done or short) and S.StageType.AUTHOR_EDITING not in started:
         available.append(S.StageType.AUTHOR_EDITING)
     if first_done and not second_done and S.StageType.SECOND_VERIFICATION not in existing:
         available.append(S.StageType.SECOND_VERIFICATION)
-    if second_done:
+    if second_done or short:
         available.append(S.StageType.EDITING_CONTROL)
     return [(kind, labels[kind]) for kind in available]
 
