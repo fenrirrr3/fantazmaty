@@ -1113,7 +1113,8 @@ class StageCompletedHttpTests(WorkflowTestDataMixin, TestCase):
         """Pełna ścieżka zwykłej antologii: przejęcie tekstu do redakcji i każde wznowienie redakcji po weryfikacji
         – „Rozpoczęto Redakcja”; każde przekazanie redakcji (W1, W2, koordynator) – wiadomość z celem; wysłanie
         do autora i powrót – bez wiadomości; sama rezerwacja W1 – bez wiadomości; W1, W2, kontrole, K1–K4, W3
-        i stylowanie – rozpoczęcie i zakończenie."""
+        i stylowanie – rozpoczęcie i zakończenie. Po zwrocie przez koordynatora redakcja przechodzi całą ścieżkę
+        od nowa (W1, autor, W2) z tymi samymi weryfikatorami – bez ogłoszeń wolnych etapów."""
         verifier_3 = create_member('weryfikator_3', 'Weryfikator')
         began, ended = self.began, self.ended
 
@@ -1148,6 +1149,23 @@ class StageCompletedHttpTests(WorkflowTestDataMixin, TestCase):
             ('rozpoczęcie dalszej redakcji', lambda: self.post(
                 self.editor, 'core:start_assigned_workflow_stage', self.open_stage('editing').pk,
                 started_at=self.day), [began('Redakcja')]),
+            # Po zwrocie redakcja od zera: te same weryfikacje, autor i dopiero potem kontrola.
+            ('redakcja → W1 (ponownie)', lambda: self.text_action(self.editor, 'core:send_to_first_verification_stage'),
+             [ended('Redakcja → Pierwsza weryfikacja')]),
+            ('W1 (ponownie)', lambda: self.take_and_complete(self.verifier_1, 'first_verification', assigned=True),
+             both('Pierwsza weryfikacja')),
+            ('wznowienie redakcji (ponownie)', lambda: self.text_action(self.editor, 'core:resume_text_editing'),
+             [began('Redakcja')]),
+            ('redakcja → autor (ponownie)', lambda: self.text_action(self.editor, 'core:send_text_to_author_stage'),
+             []),
+            ('powrót od autora (ponownie)', lambda: self.text_action(self.editor, 'core:resume_text_editing'), []),
+            ('redakcja → W2 (ponownie)',
+             lambda: self.text_action(self.editor, 'core:send_to_second_verification_stage'),
+             [ended('Redakcja → Druga weryfikacja')]),
+            ('W2 (ponownie)', lambda: self.take_and_complete(self.verifier_2, 'second_verification', assigned=True),
+             both('Druga weryfikacja')),
+            ('wznowienie redakcji po W2 (ponownie)',
+             lambda: self.text_action(self.editor, 'core:resume_text_editing'), [began('Redakcja')]),
             ('redakcja → koordynator (ponownie)', lambda: self.text_action(self.editor, 'core:finish_text_editing'),
              [ended('Redakcja → Kontrola K. redakcji')]),
             ('kontrola K. redakcji → K1',

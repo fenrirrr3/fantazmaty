@@ -215,10 +215,8 @@ def finish_repetition(stage, ended_at):
     elif extracts:
         next_kind = extracts_next_stage(stage.text, stage.stage_type)
     elif stage.stage_type == S.StageType.EDITING:
-        from workflow.services import returned_by_coordinator
-        if returned_by_coordinator(stage.text):
-            next_kind = S.StageType.EDITING_CONTROL  # po zwrocie przez koordynatora bez weryfikacji
-        elif not completed_stage_exists(stage.text, S.StageType.FIRST_VERIFICATION):
+        # Po zwrocie przez koordynatora redakcji liczą się tylko weryfikacje wykonane po zwrocie.
+        if not completed_stage_exists(stage.text, S.StageType.FIRST_VERIFICATION):
             next_kind = S.StageType.FIRST_VERIFICATION
         elif not completed_stage_exists(stage.text, S.StageType.SECOND_VERIFICATION):
             next_kind = S.StageType.SECOND_VERIFICATION

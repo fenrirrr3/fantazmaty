@@ -37,12 +37,10 @@ def editing_transition_choices(text):
     available = []
     labels = dict(S.StageType.choices)
     from workflow.catalog import is_extracts_text
-    from workflow.services import returned_by_coordinator
     if is_extracts_text(text):
-        returned = not first_done and returned_by_coordinator(text)
-        if not first_done and not returned and S.StageType.FIRST_VERIFICATION not in started:
+        if not first_done and S.StageType.FIRST_VERIFICATION not in started:
             available.append(S.StageType.FIRST_VERIFICATION)
-        elif first_done or returned:
+        elif first_done:
             available.append(S.StageType.FIRST_PROOFREADING)
         return [(kind, labels[kind]) for kind in available]
     if not first_done and S.StageType.FIRST_VERIFICATION not in started:

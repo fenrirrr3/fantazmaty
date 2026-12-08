@@ -370,6 +370,17 @@ def _ensure_editing_phase(text):
         )
 
 
+def last_return_to_editing(text):
+    """Numer (pk) ostatniej kontroli koordynatora redakcji zakończonej zwrotem do redakcji w bieżącym przebiegu.
+
+    Zwrot zaczyna redakcję od zera: weryfikacje i praca autora sprzed niego nie są już zaliczane.
+    """
+    return WorkflowStage.objects.using(_database(text)).filter(
+        text_id=text.pk, workflow_cycle=text.current_workflow_cycle, stage_type=StageType.EDITING_CONTROL,
+        is_completed=True, send_to_proofreading=False,
+    ).exclude(repetition__canceled_at__isnull=False).order_by('-pk').values_list('pk', flat=True).first()
+
+
 def completed_stage_exists(text, stage_type):
     queryset = current_stage_queryset(text)
     if stage_type in (StageType.FIRST_VERIFICATION, StageType.SECOND_VERIFICATION):
@@ -377,28 +388,14 @@ def completed_stage_exists(text, stage_type):
         queryset = WorkflowStage.objects.using(_database(text)).filter(
             text_id=text.pk, workflow_cycle=text.current_workflow_cycle, is_skipped=False,
         ).exclude(repetition__canceled_at__isnull=False)
+        # Zwrot przez koordynatora redakcji: liczą się tylko weryfikacje wykonane po nim.
+        returned = last_return_to_editing(text)
+        if returned:
+            queryset = queryset.filter(pk__gt=returned)
     return queryset.filter(
         stage_type=stage_type,
         is_completed=True,
     ).exists()
-
-
-def returned_by_coordinator(text):
-    """Koordynator redakcji cofnął tekst do redakcji w bieżącym przebiegu.
-
-    Po takim zwrocie pierwsza i druga weryfikacja są pomijane: zakończona redakcja
-    wraca bezpośrednio do kontroli koordynatora redakcji.
-    """
-    return WorkflowStage.objects.using(_database(text)).filter(
-        text_id=text.pk, workflow_cycle=text.current_workflow_cycle, stage_type=StageType.EDITING_CONTROL,
-        is_completed=True, send_to_proofreading=False,
-    ).exclude(repetition__canceled_at__isnull=False).exists()
-
-
-RETURNED_SKIPS_VERIFICATION = (
-    "Koordynator redakcji cofnął tekst do redakcji – weryfikacje są pomijane. "
-    "Po redakcji przekaż tekst bezpośrednio do kontroli koordynatora."
-)
 
 
 def ensure_verification_not_completed(text, stage_type):
@@ -728,8 +725,6 @@ def send_to_first_verification(text, user, ended_at=None):
 
     if editing_stage is None:
         raise ValidationError("Nie ma aktywnej redakcji do przekazania.")
-    if returned_by_coordinator(text):
-        raise ValidationError(RETURNED_SKIPS_VERIFICATION)
     if completed_stage_exists(text, StageType.FIRST_VERIFICATION):
         raise ValidationError("Pierwsza weryfikacja jest już zakończona.")
     if (
@@ -797,8 +792,13 @@ def resume_editing(text, user, started_at=None):
             "Etap pracy autora nie ma daty rozpoczęcia. Uzupełnij ją w panelu administratora przed wznowieniem redakcji."
         )
 
+    # Oczekująca redakcja (np. po zwrocie przez koordynatora redakcji) też może zostać rozpoczęta.
+    pending_editing = current_stage_queryset(text).filter(
+        stage_type=StageType.EDITING, is_completed=False, is_released=True, started_at__isnull=True,
+    ).exists()
     if not (
         author_stage
+        or pending_editing
         or completed_stage_exists(text, StageType.FIRST_VERIFICATION)
         or completed_stage_exists(text, StageType.SECOND_VERIFICATION)
     ):
@@ -895,8 +895,6 @@ def send_to_second_verification(text, user, started_at=None):
 
     transition_date = _transition_date(started_at)
 
-    if returned_by_coordinator(text):
-        raise ValidationError(RETURNED_SKIPS_VERIFICATION)
     if not completed_stage_exists(text, StageType.FIRST_VERIFICATION):
         raise ValidationError("Najpierw należy zakończyć pierwszą weryfikację.")
 
@@ -939,7 +937,7 @@ def send_to_first_proofreading(text, user, ended_at=None):
         raise ValidationError("Bezpośrednie przekazanie redakcji do pierwszej korekty dotyczy tylko Ekstraktów.")
     _ensure_editing_phase(text)
     transition_date = _transition_date(ended_at)
-    if not (completed_stage_exists(text, StageType.FIRST_VERIFICATION) or returned_by_coordinator(text)):
+    if not completed_stage_exists(text, StageType.FIRST_VERIFICATION):
         raise ValidationError("Najpierw przekaż tekst do pierwszej weryfikacji.")
     editing_stage = get_active_stage(text, StageType.EDITING)
     if editing_stage is None:
@@ -959,7 +957,7 @@ def finish_editing_to_coordinator(text, user, ended_at=None):
 
     transition_date = _transition_date(ended_at)
 
-    if not (completed_stage_exists(text, StageType.SECOND_VERIFICATION) or returned_by_coordinator(text)):
+    if not completed_stage_exists(text, StageType.SECOND_VERIFICATION):
         raise ValidationError(
             "Redakcję można zakończyć dopiero po zakończeniu drugiej weryfikacji."
         )
@@ -1117,6 +1115,11 @@ def complete_stage(stage, user, ended_at, *, send_to_proofreading=None):
             # The completed decision stays in history; the editorial phase reopens.
             stage.is_current = False
             stage.is_released = False
+            # Redakcja od zera: zakończone etapy redakcyjne (redakcja, weryfikacje, autor) przechodzą do historii,
+            # a tekst przechodzi znów pierwszą weryfikację, pracę autora i drugą weryfikację.
+            current_stage_queryset(stage.text).filter(
+                stage_type__in=EDITING_PHASE_TYPES, is_completed=True,
+            ).update(is_current=False, is_released=False)
             current_stage_queryset(stage.text).exclude(
                 stage_type__in=(*EDITING_PHASE_TYPES, StageType.EDITING_CONTROL)
             ).filter(is_completed=False, started_at__isnull=True).update(

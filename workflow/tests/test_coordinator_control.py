@@ -14,8 +14,12 @@ from core.selectors.texts import my_texts_context, text_detail_context, user_wor
 from core.services.texts import start_assigned_stage
 from workflow.admin_stage_dates import StageDatesForm, set_stage_dates
 from workflow.models import WorkflowStage as S, WorkflowRoleAssignment as A, WorkflowRepetition
+from fantazmaty.testing.workflow import start_reserved_first_verification
+from texts.models import Text
+from workflow.handoffs import handoff_stage
 from workflow.services import (
-    complete_stage, finish_editing_to_coordinator, send_to_first_verification, send_to_second_verification,
+    claim_stage, complete_stage, current_stage_queryset, finish_editing_to_coordinator, resume_editing,
+    send_text_to_author, send_to_first_verification, send_to_second_verification,
 )
 
 from .support import AnthologyWorkflowMixin
@@ -121,9 +125,16 @@ class CoordinatorControlTests(AnthologyWorkflowMixin, TestCase):
         self.assertFalse(self.work().work_completed)
         self.assertTrue(self.work().work_waiting)
 
+    FLAGS = ("can_send_to_first_verification", "can_send_to_author", "can_send_to_second_verification",
+             "can_finish_editing")
+
+    def flags(self, user):
+        context = text_detail_context(user=user, text=self.text)
+        return {key: context[key] for key in self.FLAGS}
+
     def test_rejection_opens_next_editorial_pass_and_can_return_for_approval(self):
-        """Po zwrocie przez koordynatora redakcji weryfikacje są pomijane: redakcja wraca prosto do kontroli
-        (także gdy tekst trafił do kontroli bez weryfikacji, np. z importu)."""
+        """Zwrot przez koordynatora redakcji z tekstu bez weryfikacji (np. z importu): redakcja oczekuje u tego
+        samego redaktora, można ją wznowić; poprzednia kontrola zostaje w historii; dalsze etapy nie powstają."""
         stage = self.control()
         complete_stage(stage, self.coordinator, self.today, send_to_proofreading=False)
         stage.refresh_from_db()
@@ -137,26 +148,75 @@ class CoordinatorControlTests(AnthologyWorkflowMixin, TestCase):
         self.assertTrue(text_detail_context(user=self.editor, text=self.text)["can_resume_editing"])
         self.assertTrue(self.work().work_waiting)
         self.assertFalse(S.objects.filter(text=self.text, stage_type="first_proofreading").exists())
-        start_assigned_stage(user=self.editor, stage_id=editing.pk, started_at=self.today)
-        context = text_detail_context(user=self.editor, text=self.text)
-        self.assertEqual(
-            {key: context[key] for key in ("returned_by_coordinator", "can_send_to_first_verification",
-                                           "can_send_to_second_verification", "can_finish_editing")},
-            {"returned_by_coordinator": True, "can_send_to_first_verification": False,
-             "can_send_to_second_verification": False, "can_finish_editing": True},
-        )
-        self.assertContains(self.detail(self.editor), "weryfikacje są pomijane")
-        for send in (send_to_first_verification, send_to_second_verification):
-            with self.subTest(send=send.__name__), self.assertRaisesMessage(ValidationError, "pomijane"):
-                send(self.text, self.editor, self.today)
-        finish_editing_to_coordinator(self.text, self.editor, self.today)
-        self.assertFalse(S.objects.filter(text=self.text, stage_type__in=("first_verification",
-                                                                          "second_verification")).exists())
-        again = self.stage("editing_control")
-        self.assertEqual(again.iteration, 2)
-        start_assigned_stage(user=self.coordinator, stage_id=again.pk, started_at=self.today)
-        complete_stage(again, self.coordinator, self.today, send_to_proofreading=True)
-        self.assertTrue(self.work().work_completed)
+        resume_editing(self.text, self.editor, self.today)
+        self.assertEqual(self.flags(self.editor), dict.fromkeys(self.FLAGS, False) | {
+            "can_send_to_first_verification": True})
+        self.assertNotContains(self.detail(self.editor), "weryfikacje są pomijane")
+
+    def test_return_restarts_editing_from_scratch_for_any_editor(self):
+        """Tabela (redakcję po zwrocie prowadzi: ten sam redaktor, inny redaktor, koordynator): zwrot po pełnej
+        redakcji przenosi wcześniejsze etapy redakcyjne do historii i zaczyna redakcję od zera – najpierw tylko
+        pierwsza weryfikacja (bez autora, drugiej weryfikacji i kontroli), po niej „u autora”, druga weryfikacja
+        i dopiero wtedy kontrola; weryfikatorzy zostają ci sami; zatwierdzenie kontroli otwiera korektę."""
+        for name, taker in (("ten sam redaktor", self.editor), ("inny redaktor", self.other_editor),
+                            ("koordynator", self.coordinator)):
+            with self.subTest(name):
+                self.text = Text.objects.create(title=f"Zwrot – {name}", length=1000, anthology=self.text.anthology)
+                S.objects.create(text=self.text, stage_type="ready_for_editing")
+                self.finish_second_verification()
+                resume_editing(self.text, self.editor, self.today)
+                finish_editing_to_coordinator(self.text, self.editor, self.today)
+                control = claim_stage(self.text, S.StageType.EDITING_CONTROL, self.coordinator, self.today)
+                complete_stage(control, self.coordinator, self.today, send_to_proofreading=False)
+                self.assertEqual(
+                    sorted(S.objects.filter(text=self.text, is_current=False, is_completed=True)
+                           .values_list("stage_type", flat=True)),
+                    sorted(["editing", "editing", "editing", "editing_control", "first_verification",
+                            "second_verification"]))
+                self.assertEqual([item.stage_type for item in current_stage_queryset(self.text)], ["editing"])
+                if taker != self.editor:
+                    editing = self.stage("editing")
+                    handoff_stage(self.text, self.superuser, stage_id=editing.pk, assigned_to_id=taker.pk,
+                                  expected_assignment_id=editing.assignment_id)
+                self.assertTrue(text_detail_context(user=taker, text=self.text)["can_resume_editing"])
+                resume_editing(self.text, taker, self.today)
+                self.assertEqual(self.flags(taker), dict.fromkeys(self.FLAGS, False) | {
+                    "can_send_to_first_verification": True})
+                for send, message in ((send_text_to_author, "dopiero po zakończeniu pierwszej weryfikacji"),
+                                      (send_to_second_verification, "Najpierw należy zakończyć pierwszą"),
+                                      (finish_editing_to_coordinator, "dopiero po zakończeniu drugiej")):
+                    with self.assertRaisesMessage(ValidationError, message):
+                        send(self.text, taker, self.today)
+                send_to_first_verification(self.text, taker, self.today)
+                first = start_reserved_first_verification(self.text, self.verifier_1, started_at=self.today)
+                complete_stage(first, self.verifier_1, self.today)
+                resume_editing(self.text, taker, self.today)
+                self.assertEqual(self.flags(taker), {
+                    "can_send_to_first_verification": False, "can_send_to_author": True,
+                    "can_send_to_second_verification": True, "can_finish_editing": False})
+                author = send_text_to_author(self.text, taker, self.today)
+                self.assertEqual(author.stage_type, "author_editing")
+                resume_editing(self.text, taker, self.today)
+                send_to_second_verification(self.text, taker, self.today)
+                second = self.stage("second_verification")
+                self.assertEqual(second.assignment.assigned_to_id, self.verifier_2.pk)
+                start_assigned_stage(user=self.verifier_2, stage_id=second.pk, started_at=self.today)
+                complete_stage(self.stage("second_verification"), self.verifier_2, self.today)
+                resume_editing(self.text, taker, self.today)
+                self.assertTrue(self.flags(taker)["can_finish_editing"])
+                again = finish_editing_to_coordinator(self.text, taker, self.today)
+                self.assertEqual(again.iteration, 2)
+                self.assertEqual(again.assignment.assigned_to_id, self.coordinator.pk)
+                start_assigned_stage(user=self.coordinator, stage_id=again.pk, started_at=self.today)
+                complete_stage(self.stage("editing_control"), self.coordinator, self.today, send_to_proofreading=True)
+                self.assertTrue(current_stage_queryset(self.text).filter(stage_type="first_proofreading").exists())
+                self.assertEqual(
+                    list(S.objects.filter(text=self.text, stage_type__in=("first_verification", "second_verification"))
+                         .order_by("pk").values_list("stage_type", "assignment__assigned_to", "is_current")),
+                    [("first_verification", self.verifier_1.pk, False),
+                     ("second_verification", self.verifier_2.pk, False),
+                     ("first_verification", self.verifier_1.pk, True),
+                     ("second_verification", self.verifier_2.pk, True)])
 
     def test_rejection_without_editor_is_atomic(self):
         stage = self.control()
@@ -315,8 +375,9 @@ class CoordinatorControlTests(AnthologyWorkflowMixin, TestCase):
         self.assertTrue(proof.is_released)
         self.assertEqual(run.stages.filter(stage_type="first_proofreading").count(), 1)
 
-    def test_repeated_editing_after_rejection_returns_straight_to_control(self):
-        """Powtórzona redakcja po zwrocie przez koordynatora: bez weryfikacji i bez pominięcia kontroli."""
+    def test_repeated_editing_after_rejection_goes_to_first_verification(self):
+        """Powtórzona redakcja po zwrocie przez koordynatora: jak redakcja od zera – dalej pierwsza weryfikacja,
+        nie kontrola (weryfikacje sprzed zwrotu się nie liczą)."""
         complete_stage(self.control(), self.coordinator, self.today, send_to_proofreading=False)
         run = WorkflowRepetition.objects.create(text=self.text, created_by=self.superuser, selected_stages=["editing"])
         editing = self.stage("editing")
@@ -324,4 +385,4 @@ class CoordinatorControlTests(AnthologyWorkflowMixin, TestCase):
         start_assigned_stage(user=self.editor, stage_id=editing.pk, started_at=self.today)
         complete_stage(editing, self.editor, self.today)
         pending = S.objects.filter(text=self.text, is_completed=False).values_list("stage_type", flat=True)
-        self.assertEqual(list(pending), ["editing_control"])
+        self.assertEqual(list(pending), ["first_verification"])
