@@ -374,10 +374,14 @@ def prepare_table_sort(request, items):
             {
                 "Data logowania": ("last_activity", ("last_activity_at",)),
                 "Data działania": ("last_activity", ("last_activity_at",)),
+                "Data wizyty": ("last_activity", ("last_activity_at",)),
             }
         )
         if "last_action" in queryset.query.annotations:
             columns["Działanie"] = ("last_action", ("last_action",))
+            columns["Ostatnia strona"] = ("last_action", ("last_action",))
+        if "last_visit_at" in queryset.query.annotations:
+            columns["Ostatnia wizyta"] = ("last_visit", ("last_visit_at",))
     if model == "texts.text" and "last_status_change" in queryset.query.annotations:
         columns["Ostatnia zmiana statusu"] = ("last_status_change", ("last_status_change",))
     if model == "texts.text" and "current_stage_type" in queryset.query.annotations:

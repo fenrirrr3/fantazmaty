@@ -234,14 +234,14 @@ def editor_activity(request):
 def last_activity(request):
     from datetime import timedelta
     from django.db.models import OuterRef, Subquery, Q, F, Value, CharField
-    from core.models import WorkflowEvent
+    from core.models import UserActivity, WorkflowEvent
     from people.models import Person
     try:
         days = max(0, min(36500, int(request.GET.get('days', '28'))))
     except (ValueError, TypeError):
         days = 28
     mode = request.GET.get('mode', 'work')
-    if mode not in {'work', 'login'}:
+    if mode not in {'work', 'login', 'visit'}:
         mode = 'work'
     from django.db.models import Exists
     from people.models import Vacation
@@ -255,8 +255,15 @@ def last_activity(request):
     if selected_roles:
         # Podzapytanie zamiast złączenia: osoba z kilkoma wybranymi rolami pojawia się raz.
         people = people.filter(pk__in=Person.objects.filter(roles__in=selected_roles).values('pk'))
+    # Ostatnia wizyta: najnowszy wpis dziennika aktywności (każda strona CMS-u, najwyżej co 5 minut, i każdy formularz).
+    visits = UserActivity.objects.filter(user_id=OuterRef('user_id')).order_by('-created_at', '-pk')
     if mode == 'login':
-        people = people.annotate(last_activity_at=F('user__last_login'), last_action=Value('Logowanie', output_field=CharField()))
+        people = people.annotate(last_activity_at=F('user__last_login'), last_action=Value('Logowanie', output_field=CharField()),
+                                 last_visit_at=Subquery(visits.values('created_at')[:1]))
+    elif mode == 'visit':
+        people = people.annotate(last_activity_at=Subquery(visits.values('created_at')[:1]),
+                                 last_action=Subquery(visits.values('action')[:1]),
+                                 last_target=Subquery(visits.values('target')[:1]))
     else:
         history = frontend_scope(WorkflowEvent.objects).filter(actor_id=OuterRef('user_id'), personal_work=True).order_by('-created_at', '-pk')
         people = people.annotate(last_activity_at=Subquery(history.values('created_at')[:1]),

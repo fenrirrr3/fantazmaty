@@ -627,6 +627,53 @@ class ReportPageTests(TestCase):
         self.assertEqual(everyone.context['selected_roles'], [])
         self.assertIn('koordynator Testowy', {str(person) for person in everyone.context['people']})
 
+    def test_last_activity_visits_from_activity_log(self):
+        """Ostatnia wizyta z dziennika aktywności (nie z logowania): redaktor zalogował się 20 dni temu, ale był
+        w CMS-ie wczoraj – nie jest bezczynny; inny redaktor był 40 dni temu, koordynator nigdy (na początku,
+        „Brak zapisanych danych”). Tabela: tryb wizyt z filtrem dni i bez, ostatnia strona z obiektem; w trybie
+        logowań kolumna „Ostatnia wizyta”; sortowanie po dacie wizyty."""
+        from core.models import UserActivity
+
+        now = timezone.now()
+        get_user_model().objects.filter(pk=self.editor.pk).update(last_login=now - timedelta(days=20))
+        for user, days, action, target in ((self.editor, 30, 'Pulpit', ''), (self.editor, 1, 'Podgląd tekstu',
+                                                                          'Tekst: Zastój redakcji'),
+                                           (self.other_editor, 40, 'Moje teksty', '')):
+            UserActivity.objects.create(user=user, actor=user.email, method='GET', action=action, target=target,
+                                        path='/', status_code=200, created_at=now - timedelta(days=days))
+
+        def rows(**params):
+            page = self.get('core:last_activity', self.coordinator, **params)
+            return page, [(str(person), person.last_activity_at and (now - person.last_activity_at).days)
+                          for person in page.context['people']]
+
+        cases = (
+            ({'mode': 'visit'}, ['koordynator Testowy', 'inny Testowy']),
+            ({'mode': 'visit', 'days': 0}, ['koordynator Testowy', 'inny Testowy', 'redaktor Testowy']),
+            ({'mode': 'visit', 'days': 0, 'sort': '-last_activity'},
+             ['redaktor Testowy', 'inny Testowy', 'koordynator Testowy']),
+        )
+        for params, expected in cases:
+            with self.subTest(params=params):
+                self.assertEqual([name for name, _ in rows(**params)[1]], expected)
+        page, found = rows(mode='visit', days=0)
+        self.assertEqual(dict(found)['redaktor Testowy'], 1)
+        self.assertEqual(page.context['mode'], 'visit')
+        content = page.content.decode()
+        for text in ('<option value="visit" selected>Ostatnia wizyta w CMS-ie</option>', '<th>Data wizyty</th>',
+                     '<th>Ostatnia strona</th>',
+                     'Podgląd tekstu <span class="muted-text">Tekst: Zastój redakcji</span>'):
+            with self.subTest(text=text):
+                self.assertIn(text, content)
+        login = self.get('core:last_activity', self.coordinator, mode='login', days=0)
+        editor = next(person for person in login.context['people'] if person.user_id == self.editor.pk)
+        self.assertEqual(((now - editor.last_activity_at).days, (now - editor.last_visit_at).days), (20, 1))
+        self.assertContains(login, '<th>Ostatnia wizyta</th>')
+        self.assertContains(login, timezone.localtime(editor.last_visit_at).strftime('%d.%m.%Y %H:%M'))
+        sorted_login = self.get('core:last_activity', self.coordinator, mode='login', days=0, sort='-last_visit')
+        self.assertEqual([str(person) for person in sorted_login.context['people']][:2],
+                         ['redaktor Testowy', 'inny Testowy'])
+
     def test_reviewer_activity_archive_scope(self):
         from core.selectors.reports import reviewer_activity_context
 

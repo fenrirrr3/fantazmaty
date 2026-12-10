@@ -217,3 +217,20 @@ class TableSortingTests(CoreTestDataMixin, TestCase):
         self.assertEqual(columns['Data działania'], 'last_activity')
         self.assertNotIn('Działanie', columns)
 
+    def test_last_activity_columns_follow_annotations(self):
+        """Tabela: kolumny „Ostatniej aktywności” sortują się tylko wtedy, gdy widok dodał ich dane – data
+        (logowania, działania, wizyty), ostatnia strona i ostatnia wizyta."""
+        member = create_member('aktywny', 'Redaktor')
+        cases = (
+            ({'last_activity_at': Value(None)}, {'Data wizyty': 'last_activity'}, {'Ostatnia strona', 'Ostatnia wizyta'}),
+            ({'last_activity_at': Value(None), 'last_action': Value('')},
+             {'Ostatnia strona': 'last_action', 'Działanie': 'last_action'}, {'Ostatnia wizyta'}),
+            ({'last_activity_at': Value(None), 'last_visit_at': Value(None)},
+             {'Ostatnia wizyta': 'last_visit', 'Data logowania': 'last_activity'}, {'Ostatnia strona'}),
+        )
+        for annotations, present, absent in cases:
+            with self.subTest(annotations=sorted(annotations)):
+                _, columns = prepare_table_sort(sort_request('', member), Person.objects.annotate(**annotations))
+                self.assertEqual({label: columns[label] for label in present}, present)
+                self.assertEqual(absent & set(columns), set())
+
