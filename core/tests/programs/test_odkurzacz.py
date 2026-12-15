@@ -777,9 +777,9 @@ class CleanerR9Tests(SimpleTestCase):
                 result = Document(clean_docx(saved(document), FORM_DEFAULT_EDITORIAL_RULES))
                 self.assertEqual(self.visible_text(result), expected)
                 # Cudze zmiany i hiperłącza zostają w dokumencie.
-                for tag in ('w:ins', 'w:del', 'w:hyperlink', 'w:sdt'):
-                    self.assertEqual(len(list(result.element.body.iter(qn(tag)))),
-                                     len(list(document.element.body.iter(qn(tag)))))
+                for element in ('w:ins', 'w:del', 'w:hyperlink', 'w:sdt'):
+                    self.assertEqual(len(list(result.element.body.iter(qn(element)))),
+                                     len(list(document.element.body.iter(qn(element)))))
 
     def test_tracked_mode_inside_a_foreign_insertion(self):
         revision = 'w:id="9" w:author="X" w:date="2020-01-01T00:00:00Z"'

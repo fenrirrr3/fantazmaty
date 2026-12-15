@@ -1126,8 +1126,8 @@ class ReviewAssignmentInline(SuperuserOnlyAdminMixin, admin.TabularInline):
                     try:
                         validate_archive_dates(data.get("archive_assigned_at"), data.get("archive_opinion_changed_at"))
                     except ValidationError as error:
-                        for name, messages in error.message_dict.items():
-                            self.add_error("archive_" + name, messages)
+                        for name, errors in error.message_dict.items():
+                            self.add_error("archive_" + name, errors)
                     # Model.clean must validate the new dates, not the stale instance values.
                     self.instance.assigned_at = data.get("archive_assigned_at")
                     self.instance.opinion_changed_at = data.get("archive_opinion_changed_at")
