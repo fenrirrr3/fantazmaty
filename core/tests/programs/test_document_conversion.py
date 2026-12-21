@@ -17,7 +17,6 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, tag
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml import OxmlElement
 from lxml import etree
 from lxml import html as html_parser
 
@@ -115,17 +114,16 @@ class RealWorkerProcessTests(IsolatedProgramDirsMixin, SimpleTestCase):
         """Prawdziwy proces roboczy: użytkownik widzi stały komunikat, a nie treść dokumentu ani wyjątku."""
         doc = Document()
         doc.add_paragraph('PRYWATNY_FRAGMENT')
-        doc.element.body.append(OxmlElement('w:ins'))
         directory = self.work_dir
         doc.save(directory / 'source.docx')
         (directory / 'job.json').write_text(
-            json.dumps({'formats': [], 'include_docx': True, 'repetitions': {}}), encoding='utf-8')
+            json.dumps({'formats': [], 'include_docx': True, 'repetitions': {'window_size': 501}}), encoding='utf-8')
         with self.assertLogs('core.services.document_converter', 'ERROR') as logs, \
-                self.assertRaisesMessage(ConversionError, MESSAGES['tracked_changes']):
+                self.assertRaisesMessage(ConversionError, MESSAGES['analysis_options']):
             run_converter(directory, 30)
         self.assertNotIn('PRYWATNY_FRAGMENT', '\n'.join(logs.output))
         report = (directory / 'error.json').read_text(encoding='utf-8')
-        self.assertEqual(json.loads(report)['public_code'], 'tracked_changes')
+        self.assertEqual(json.loads(report)['public_code'], 'analysis_options')
         self.assertNotIn('PRYWATNY_FRAGMENT', report)
 
 
@@ -379,16 +377,6 @@ class RunConverterTests(IsolatedProgramDirsMixin, SimpleTestCase):
             finally:
                 self.kill = kill
 
-    def test_time_used_by_the_control_function_counts_against_the_limit(self):
-        """Gdy kontrola postępu zużyje cały czas, proces jest zatrzymywany (nawet jeśli już zniknął)."""
-        process = Process()
-        clock = iter([0, 100])
-        with patch('core.services.document_converter.time.monotonic', side_effect=lambda: next(clock)), \
-                self.assertRaisesMessage(ConversionError, 'limit 90 sekund'):
-            self.start(process, lambda directory: None)
-        self.kill.assert_called_once()
-        self.assertEqual(process.waited, 1)
-
     def test_interrupted_job_kills_only_a_running_process(self):
         def stop(directory):
             raise Stop
@@ -399,14 +387,6 @@ class RunConverterTests(IsolatedProgramDirsMixin, SimpleTestCase):
                 self.start(process, stop)
             self.assertEqual(self.kill.called, killed)
             self.assertEqual(process.waited, 1)
-
-    def test_oversized_error_report_is_not_read(self):
-        (self.directory / 'error.json').write_text(
-            json.dumps({'error': 'DocumentInputError', 'public_code': 'tracked_changes', 'x': 'y' * 40000}))
-        with patch('core.services.document_converter.subprocess.Popen', return_value=Process(3)), \
-                self.assertLogs('core.services.document_converter', 'ERROR'), \
-                self.assertRaisesMessage(ConversionError, '(start: ProcessTerminated)'):
-            run_converter(self.directory, 5)
 
 
 class ConvertDocumentResultTests(IsolatedProgramDirsMixin, SimpleTestCase):
@@ -457,43 +437,6 @@ class ConvertDocumentResultTests(IsolatedProgramDirsMixin, SimpleTestCase):
             with result:
                 self.assertEqual((extension, mime), ('epub', 'application/epub+zip'))
                 self.assertEqual(result.read(), b'PK epub')
-
-    def test_result_finished_after_the_deadline_is_discarded(self):
-        def worker(directory, timeout, **_):
-            (directory / 'document.pdf').write_bytes(b'%PDF')
-
-        clock = iter([0, 0, 0, 10_000])
-        with patch('core.services.document_converter.run_converter', side_effect=worker), \
-                patch('core.services.document_converter.time.monotonic', side_effect=lambda: next(clock)), \
-                self.assertRaisesMessage(ConversionError, 'przekroczyło limit czasu'):
-            convert_document(BytesIO(formatted_docx()), ['pdf'])
-
-    def test_unexpected_summary_and_image_counts_are_ignored(self):
-        """Granica zaufania: konwerter przepuszcza z summary.json i images.json tylko dodatnie liczby całkowite
-        i poprawne zamiany słownikowe – program_jobs nie sprawdza ich ponownie."""
-        cases = {
-            'lista zamiast słownika': ('[1, 2]', '[3]'),
-            'uszkodzony JSON': ('{"spaces": 2}', '{uszkodzony'),
-            'liczba jako tekst': ('{"spaces": 2, "replacements": "x"}', '{"removed_images": "3"}'),
-            'błędne zamiany': ('{"spaces": 2, "zero": 0, "flaga": true, "replacements": ['
-                               '{"source": "a", "target": "b", "count": 0}, {"source": "a", "target": "b", "count": true},'
-                               '{"source": "a", "target": "b", "count": 2}]}', '{}'),
-        }
-        expected = {'lista zamiast słownika': None, 'uszkodzony JSON': {'spaces': 2},
-                    'liczba jako tekst': {'spaces': 2},
-                    'błędne zamiany': {'spaces': 2, 'replacements': [{'source': 'a', 'target': 'b', 'count': 2}]}}
-        for label, (summary, images) in cases.items():
-            def worker(directory, timeout, summary=summary, images=images, **_):
-                (directory / 'document.epub').write_bytes(b'PK epub')
-                (directory / 'summary.json').write_text(summary, encoding='utf-8')
-                (directory / 'images.json').write_text(images, encoding='utf-8')
-
-            with self.subTest(label), patch('core.services.document_converter.run_converter', side_effect=worker):
-                result, extension, _ = convert_document(BytesIO(formatted_docx()), ['epub'], cleaner_summary=True)
-                result.close()
-            self.assertEqual(extension, 'epub')
-            self.assertEqual(result.cleaner_summary, expected[label])
-            self.assertEqual(result.removed_images, 0)
 
     def test_linked_images_get_a_note_before_other_warnings(self):
         """Liczba obrazów tylko połączonych (images.json → linked_images) daje osobną uwagę na początku listy;

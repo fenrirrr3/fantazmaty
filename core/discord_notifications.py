@@ -409,8 +409,16 @@ def workflow_changes(using, text, before, after, actor=''):
 
 
 def stage_still_waiting(stage):
-    """Etap nadal jest bieżący, otwarty i bez wykonawcy – tak jak w chwili pierwszego powiadomienia."""
+    """Etap nadal jest bieżący, otwarty i bez wykonawcy – tak jak w chwili pierwszego powiadomienia – a tekst można
+    wziąć: nie jest zablokowany ani wycofany, a jego antologia nie jest gotowa ani porzucona."""
+    from texts.models import Anthology
     text = stage.text
+    if text.take_locked_at or (text.anthology_id and text.anthology.status in (
+            Anthology.Status.READY, Anthology.Status.ABANDONED)):
+        return False
+    if text.workflow_stages.filter(workflow_cycle=text.current_workflow_cycle, is_current=True,
+                                   stage_type='withdrawn').exists():
+        return False
     return bool(stage.is_current and stage.workflow_cycle == text.current_workflow_cycle and stage_available({
         'released': stage.is_released, 'started': stage.started_at, 'completed': stage.is_completed,
         'assigned': stage.assignment_id and stage.assignment.assigned_to_id}))

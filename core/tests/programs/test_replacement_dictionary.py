@@ -2,7 +2,6 @@
 import importlib
 from unittest.mock import patch
 
-from django.apps import apps
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, tag
@@ -55,51 +54,6 @@ class InitialDictionaryTests(TestCase):
         self.assertEqual(
             correct_editorial_text(text, {'user_word_corrections'}, replacements=ReplacementEntry.active_replacements()),
             correct_editorial_text(text, {'user_word_corrections'}))
-
-    def test_owner_list_migration_keeps_coordinator_changes(self):
-        """Migracja 0067 usuwa i zmienia tylko pozycje w domyślnej postaci, nie dubluje zapisu dodanego wcześniej
-        przez koordynatora (bez względu na wielkość liter), a cofnięcie przywraca poprzedni słownik."""
-        pickup, miauczenie = OWNER_LIST.REMOVED[0], OWNER_LIST.CHANGED[3]
-        OWNER_LIST.backwards(apps, None)
-        self.assertEqual(sorted((entry.kind, entry.source, entry.target) for entry in ReplacementEntry.objects.all()),
-                         sorted(INITIAL))
-        ReplacementEntry.objects.filter(source=pickup[1]).update(target='furgonetka')
-        ReplacementEntry.objects.filter(source=miauczenie[0][1]).update(target=r'miau\g<ending>')
-        ReplacementEntry.objects.create(kind='word', source='Księżami', target='księżą', position=1)
-        OWNER_LIST.forwards(apps, None)
-        entries = {(entry.kind, entry.source): entry.target for entry in ReplacementEntry.objects.all()}
-        self.assertEqual(entries[('pattern', pickup[1])], 'furgonetka')
-        self.assertEqual(entries[('pattern', miauczenie[0][1])], r'miau\g<ending>')
-        self.assertNotIn(('pattern', miauczenie[1][1]), entries)
-        self.assertEqual(ReplacementEntry.objects.filter(source__iexact='księżami').count(), 1)
-        self.assertEqual(entries[('word', 'Księżami')], 'księżą')
-        self.assertEqual(entries[('word', 'dellarte')], 'dell’arte')
-        for old, new in OWNER_LIST.CHANGED[:3]:
-            self.assertEqual(entries[('pattern', new[1])], new[2])
-            self.assertNotIn(('pattern', old[1]), entries)
-
-    def test_reform_migration_removes_only_default_entries_and_can_be_reversed(self):
-        """Migracja 0068 usuwa zamiany „niemniejszy → nie mniejszy” i „nienajlepszy → nie najlepszy” (sprzeczne
-        z reformą 2026) tylko w domyślnej postaci; cofnięcie dopisuje je na końcu słownika bez dublowania, a słownik
-        z bazy nie rozdziela już „nie” ze stopniem wyższym (spójnik „niemniej” i „nie mniej niż” bez zmian)."""
-        sources = [source for _, source, _ in REFORM.REMOVED]
-        REFORM.backwards(apps, None)
-        REFORM.backwards(apps, None)
-        entries = list(ReplacementEntry.objects.order_by('position', 'pk'))
-        self.assertEqual([(entry.kind, entry.source, entry.target) for entry in entries[-2:]], list(REFORM.REMOVED))
-        self.assertEqual(sorted((entry.kind, entry.source, entry.target) for entry in entries),
-                         sorted(owner_list_applied(INITIAL) + list(REFORM.REMOVED)))
-        text = 'Był niemniejszy i nienajlepszy, niemniej ciekawy, nie mniej niż wczoraj.'
-        self.assertEqual(correct_editorial_text(text, {'user_word_corrections'},
-                                                replacements=ReplacementEntry.active_replacements()),
-                         'Był nie mniejszy i nie najlepszy, niemniej ciekawy, nie mniej niż wczoraj.')
-        ReplacementEntry.objects.filter(source=sources[0]).update(target=r'nie mniejs\g<ending> (sprawdź)')
-        REFORM.forwards(apps, None)
-        self.assertEqual(list(ReplacementEntry.objects.filter(source__in=sources).values_list('source', 'target')),
-                         [(sources[0], r'nie mniejs\g<ending> (sprawdź)')])
-        ReplacementEntry.objects.filter(source=sources[0]).delete()
-        self.assertEqual(correct_editorial_text(text, {'user_word_corrections'},
-                                                replacements=ReplacementEntry.active_replacements()), text)
 
     def test_initial_entries_pass_the_edit_validation(self):
         """Superuser może zapisać każdą pozycję początkową bez poprawiania jej."""

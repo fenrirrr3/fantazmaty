@@ -1,3 +1,8 @@
+/*
+ * Wybór kilku osób z podpowiedziami. Arkusz ładuje także panel administracyjny – kolory
+ * tych nazw ustawia mu admin.css (jak dla stronicowania).
+ */
+
 select[data-person-multiple][hidden] {
     display: none;
 }
@@ -50,17 +55,16 @@ select[data-person-multiple][hidden] {
 .person-multiple-results button {
     text-align: left;
     padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--border-color, #a7b8ca);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
-    background: var(--body-bg, var(--surface, #fff));
-    color: var(--body-fg, var(--text, #172434));
+    background: var(--surface);
+    color: var(--text);
     cursor: pointer;
 }
 
 .person-multiple-results button:hover,
-
 .person-multiple-results button[aria-selected="true"] {
-    outline: 2px solid var(--link-fg, #1761b0);
+    outline: 2px solid var(--primary);
     outline-offset: -2px;
 }
 

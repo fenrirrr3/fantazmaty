@@ -5,7 +5,7 @@ from core.selectors.recruitment import record_roles, role_choices
 
 
 class RecruitmentAdminForm(forms.ModelForm):
-    """Zgłoszenie rekrutacyjne w adminie i na stronie (core:recruitment_add / recruitment_edit)."""
+    """Zgłoszenie rekrutacyjne w panelu admina."""
     selected_roles = forms.MultipleChoiceField(
         label='Role zgłoszenia', widget=forms.CheckboxSelectMultiple,
         help_text='Wybierz co najmniej jedną rolę. Nowe role otrzymają stan Bez decyzji. '

@@ -42,6 +42,7 @@ EDITORIAL_RULES = (
     ('hyphen_dash', 'Łącznik użyty jako myślnik → półpauza'),
     ('dash_style', 'Kreski → półpauza i dywiz'),
     ('dash_spaces', 'Odstępy przy myślnikach i początku kwestii dialogowej'),
+    ('attribution_dot', 'Kropka przed atrybucją: – Tak. – odparł → – Tak – odparł'),
     ('range_dash', 'Łącznik w zakresach liczbowych → półpauza'),
     ('range_spaces', 'Usuwanie spacji wewnątrz zakresów liczbowych'),
     ('unit_nbsp', 'Jedna spacja między liczbą a jednostką'),
@@ -84,6 +85,9 @@ RULE_DESCRIPTIONS = {
                        'cudzysłowem i nawiasem zamykającym, pytajnikiem, wykrzyknikiem i wielokropkiem.',
     'dash_style': 'Pauza, pauza cyfrowa, kreska pozioma i minus → półpauza –; łączniki Unicode → dywiz -; '
                   'powtórzone myślniki → jeden.',
+    'attribution_dot': 'Kropka znika przed myślnikiem, po którym małą literą stoi atrybucja z czasownikiem mówienia '
+                       '(odparł, kobieta zapytała, mruknął cicho). Skróty, inicjały, liczby, wielokropek i zdania '
+                       'narracji od wielkiej litery zostają bez zmian.',
     'unit_nbsp': 'Jedna zwykła spacja między liczbą a jednostką: 5 kg; procent bez spacji: 5%.',
     'unit_space': 'Brakująca spacja między liczbą a jednostką: 5kg → 5 kg; m2 → m².',
     'reference_nbsp': 'Jedna zwykła spacja w zapisach: 2025 r., s. 15, nr 3.',
@@ -164,6 +168,11 @@ PRONOUN_RE = re.compile(r'\b(?:' + '|'.join(
 
 # Zwroty grzecznościowe (listy, dedykacje, modlitwy): wielka litera w środku zdania jest zamierzona.
 HONORIFIC_PRONOUNS = frozenset('Ty Ciebie Cię Tobie Ci Tobą Wy Was Wam Wami'.split())
+# Tytuły grzecznościowe: „Widział Jej Królewską Mość”, „do Jego Ekscelencji” – zaimek jest częścią tytułu.
+TITLE_AFTER_PRONOUN_RE = re.compile(
+    r'\s+(?:(?:Królewsk|Cesarsk|Książęc|Arcyksiążęc|Najjaśniejsz|Wielk)\w+\s+)?'
+    r'(?:Moś|Wysokoś|Ekscelencj|Eminencj|Świątobliwoś|Magnificencj|Miłoś|Łaskawoś|Lordowsk)\w+')
+TITLE_PRONOUNS = frozenset('Jego Jej Ich'.split())
 OPENING_QUOTES = '„«‹‚'
 AMBIGUOUS_QUOTES = '"“\'‘'
 
@@ -221,6 +230,8 @@ def _lower_personal_pronouns(text):
         if match[0].isupper() and len(match[0]) > 1:
             return match[0]  # wersaliki to wyróżnienie albo napis – zostają (decyzja właściciela)
         if match[0] in HONORIFIC_PRONOUNS or _after_opening_quote(text, match.start()):
+            return match[0]
+        if match[0] in TITLE_PRONOUNS and TITLE_AFTER_PRONOUN_RE.match(text, match.end()):
             return match[0]
         significant = _significant_prefix(text, match.start())
         if not significant or significant[-1] in '!?…:':
@@ -459,6 +470,9 @@ ABBREVIATION_MERGES = tuple((re.compile(pattern), replacement) for pattern, repl
     (r'\bp\.' + H + r'*p\.' + H + r'*m\.', 'p.p.m.'),
     (r'\bp\.' + H + r'*n\.' + H + r'*e\.', 'p.n.e.'),
 ))
+# Emotikony: po odstępie albo na początku „:)”, „;-)”, „:D”, „:(”; po małej literze tylko „ok:D”, „ok:P”.
+EMOTICON_RE = re.compile(r'(?:(?<!\S)[:;=][-^\']?[)(DPp|/\\*]+|(?<=[' + LOWER + r']{2})[:;]-?[DP])'
+                         r'(?=[\s.,;!?…”"»)]|$)')
 FILE_NAME_RE = re.compile(r'(?<![\w.])[\w-]+(?:\.[\w-]+)*\.(?:docx?|pdf|epub|mobi|txt|rtf|odt|xlsx?|csv|zip|rar|jpg|jpeg|png|gif|py|html?|js|css)(?!\w)', re.IGNORECASE)
 
 
@@ -537,6 +551,70 @@ def _capitalize_sentences(text):
     # Deliberately do not cross a dash, quotation mark or parenthesis.
     # In particular '. – powiedział' / '? – zapytała' stay untouched.
     return SENTENCE_START_RE.sub(replace, text)
+
+
+# Atrybucja dialogowa: czasownik mówienia w jednym z pierwszych słów po myślniku. Bez niego mała litera po
+# „. –” bywa też narracją z błędną literą („– Tak. – wstał z krzesła”), więc kropka zostaje.
+# Tematy czasu przeszłego: forma męska to temat + „ł” (odpar-ł, szepną-ł → szepnęła, powiedzia-ł → powiedzieli).
+SPEECH_PAST_STEMS = '''
+powiedzia odpowiedzia dopowiedzia zapowiedzia przepowiedzia opowiedzia odpowiada opowiada dopowiada zapowiada
+pyta zapyta spyta dopyta wypyta rozpyta dopytywa odpar wypar rzek odrzek wyrzek rzuci odrzuci dorzuci zarzuci rzuca
+doda dodawa mówi przemówi wymówi odmówi namówi mawia przemawia szepta wyszepta szepną odszepną mrucza zamrucza
+wymrucza mrukną odmrukną mamrota wymamrota zamamrota bąka bąkną wybąka bełkota wybełkota burkną odburkną warkną
+warcza zawarcza krzycza wykrzycza zakrzycza krzykną wykrzykną odkrzykną zakrzykną pokrzykiwa wykrzykiwa woła zawoła
+przywoła nawoływa wrzeszcza wrzasną rykną rycza zarycza jękną jęcza zajęcza sykną sycza zasycza wysycza fukną
+prychną parskną chrząkną sapną sapa wysapa dysza wydysza wydysza wychrypia chrypia wycharcza charcza wykrztusi
+wydusi wycedzi cedzi pisną zapiszcza szlocha zaszlocha wyszlocha łka zapłaka zawy wyjąka jąka zająkną prosi poprosi
+błaga ubłaga wyjaśni wyjaśnia objaśni objaśnia tłumaczy wytłumaczy komentowa skomentowa stwierdzi stwierdza zauważy
+zauważa proponowa zaproponowa protestowa zaprotestowa zapewni zapewnia oznajmi oznajmia oświadczy oświadcza
+informowa poinformowa żartowa zażartowa ironizowa drwi zadrwi kpi zakpi kontynuowa ciągną przerwa przerywa wtrąci
+wtrąca zaśmia roześmia żachną obruszy oburzy zdziwi dziwi zaniepokoi zdenerwowa zirytowa ucieszy pocieszy pociesza
+uspokoi uspokaja rozkaza nakaza rozkazywa zarządzi zakomenderowa komenderowa poleci poradzi radzi doradzi ostrzeg
+przestrzeg uprzedzi ostrzega powtórzy powtarza potwierdzi potwierdza przytakną zaprzeczy zaprzecza przyzna
+przyznawa skłama kłama podziękowa dziękowa pogratulowa przeprosi przeprasza powita wita przywita pożegna przedstawi
+przekonywa nalega naciska wyliczy wylicza recytowa wyrecytowa przeczyta czyta odczyta pochwali wyzna wyznawa zdradzi
+sugerowa zasugerowa podsumowa zakończy zaczą zaczyna zgodzi zgadza upiera zaklą klą przeklą przysięg obieca
+obiecywa zagrozi grozi sprostowa uściśli sprecyzowa zachęci zachęca ponagli ponagla zawyrokowa filozofowa zanuci
+nuci zaśpiewa śpiewa zameldowa meldowa zaraportowa raportowa wspomnia wspomina westchną wzdychną wzdycha zagadną
+zagai zwróci napomkną wyrwa wypali palną rozpacza zawtórowa odezwa wyszczerzy skwitowa ripostowa zripostowa
+skonstatowa spuentowa dokończy
+'''.split()
+SPEECH_PRESENT_FORMS = '''
+mówi mówię mówią pyta pytam pytają odpowiada odpowiadam odpowiadają powiada powiadają szepcze szepczę szepczą
+krzyczy krzyczę krzyczą woła wołam wołają mruczy mruczę mruczą dodaje dodaję dodają prosi proszę rzuca rzucam
+stwierdza stwierdzam tłumaczy tłumaczę wyjaśnia wyjaśniam przyznaje przyznaję powtarza powtarzam rzecze oznajmia
+'''.split()
+
+
+def _speech_forms():
+    forms = set(SPEECH_PRESENT_FORMS)
+    for stem in SPEECH_PAST_STEMS:
+        soft = stem[:-1] + 'ę' if stem.endswith('ą') else stem
+        plural = stem[:-1] + 'e' if stem.endswith('ia') else soft
+        forms.update({stem + 'ł', soft + 'ła', soft + 'ło', soft + 'ły', plural + 'li', stem + 'łem', soft + 'łam',
+                      plural + 'liśmy', soft + 'łyśmy'})
+    return frozenset(forms)
+
+
+SPEECH_FORMS = _speech_forms()
+# Kropka po jednej literze to inicjał albo punkt listy; skróty sprawdza _drop_attribution_dots.
+ATTRIBUTION_DOT_RE = re.compile(r'(?<=[^\W\d_]{2})\.(?=' + H + r'+[–—]' + H + r'+(?P<rest>[' + LOWER + r'][^.!?…:;–—\n]*))')
+ATTRIBUTION_WORDS = 6
+
+
+def _attribution(rest):
+    """Czy fragment po myślniku zaczyna się atrybucją (czasownik mówienia w pierwszych słowach)?"""
+    words = [word.lower() for word in WORD_RE.findall(rest)[:ATTRIBUTION_WORDS]]
+    return any(word in SPEECH_FORMS for word in words)
+
+
+def _drop_attribution_dots(text):
+    """– Tak. – odparł. → – Tak – odparł. (kropka skrótu przed myślnikiem zostaje)."""
+    if ATTRIBUTION_DOT_RE.search(text) is None:
+        return text
+    kept = {match.end() - 1 for match in CAPITALIZATION_ABBREVIATION_RE.finditer(text)}
+    return ATTRIBUTION_DOT_RE.sub(
+        lambda match: match[0] if match.start() in kept or not _attribution(match['rest']) else '', text)
 
 
 # ---- Ortografia 2026 (reguły działają po przywróceniu masek, więc same omijają adresy i nazwy plików) ----
@@ -935,7 +1013,7 @@ def _nested_repeat(parsed, inside_repeat=False):
     repeats = (const.MAX_REPEAT, const.MIN_REPEAT, const.POSSESSIVE_REPEAT)
     for op, value in parsed:
         if op in repeats:
-            low, high, sub = value
+            _low, high, sub = value
             # Także opcjonalny element w powtórzeniu: (a?){22} ma 2^22 sposobów dopasowania.
             if inside_repeat:
                 return True
@@ -1152,6 +1230,22 @@ def _arithmetic(text, match):
     return '=' in window or '+' in window
 
 
+# „że -nie przyjdzie” to myślnik, ale „końcówka -owy”, „zrobił -by”, „5 -letni” i „ls -la” – nie.
+LEFT_SPACED_HYPHEN_RE = re.compile(r'(?P<word>[' + LETTERS + r']+)(?P<mark>[,;:.?!…”]?) -(?=(?P<next>[' + LETTERS + r']+))')
+SUFFIX_CONTEXT_RE = re.compile(r'(?:końców|przyrost|cząst|sufiks|formant|zakończ|poleceni|opcj|parametr|przełącznik)', re.I)
+LOOSE_SUFFIX_RE = re.compile(r'(?:by[mś]?|byśmy|byście|że|ż|li|ś|m|em|am|śmy|ście|kolwiek|ów|ka|ce|ek|'
+                             r'letni\w*|wieczn\w*|krotn\w*|procentow\w*)')
+
+
+def _left_spaced_hyphen(match):
+    before = match.string[max(0, match.start() - CONTEXT):match.end()]
+    if (LOOSE_SUFFIX_RE.fullmatch(match['next']) or SUFFIX_CONTEXT_RE.search(before)
+            # „biało -czerwony”: rozerwany przymiotnik złożony, nie myślnik.
+            or (not match['mark'] and match['word'].endswith('o') and re.search(ADJECTIVE_ENDINGS + '$', match['next']))):
+        return match[0]
+    return f"{match['word']}{match['mark']} – "
+
+
 def _pair_straight_quotes(text, quote='"'):
     """Cudzysłowy proste parowane stosem: poziom 1 → „…”, cytat w cytacie → «…».
 
@@ -1169,6 +1263,10 @@ def _pair_straight_quotes(text, quote='"'):
         following = text[position + 1] if position + 1 < len(text) else ' '
         opening = previous in QUOTE_OPENERS and following not in ' \t\n'
         closing = previous not in ' \t\n' and following in QUOTE_CLOSERS
+        if quote == '"' and not opening and not closing and following.isalpha():
+            # Brakujący odstęp: Zapytał:"Co?" otwiera cytat, "Hej!"powiedział go zamyka.
+            closing = bool(stack) and following.islower() and previous != ':'
+            opening = not closing and previous in ',;:.!?…'
         if opening and (not closing or not stack):
             stack.append(position)
         elif closing and stack:
@@ -1270,6 +1368,7 @@ def correct_editorial_text(text, enabled=None, trim_start=True, trim_end=True, *
         text = DATE_RE.sub(date_protect, text)
         text = ROMAN_DATE_RE.sub(lambda m: mask_value(m[0]), text)
     text = TECHNICAL_RE.sub(protect_technical, text)
+    text = EMOTICON_RE.sub(lambda m: mask_value(m[0]), text)
     if digits:
         def time_range(match):
             value = _time_range(match, enabled, counts)
@@ -1312,7 +1411,8 @@ def correct_editorial_text(text, enabled=None, trim_start=True, trim_end=True, *
         # (otwarty „ bez pary) i odwrotny układ "tak„.
         text = re.sub(r'(?<![\w”])”(?=[' + LETTERS + r'„“"])([^„”“\n]*[' + LETTERS + r'][^„”“\n]*)”(?!\w)',
                       r'„\1”', text)
-        text = re.sub(r'„([^„”“"\n]*[' + LETTERS + r'][^„”“"\n]*)"(?!\w)', r'„\1”', text)
+        text = re.sub(r'„([^„”“"\n]*[' + LETTERS + r'][^„”“"\n]*)"(?:(?!\w)|(?<=[\w.,?!…]")(?=[' + LOWER + r']))',
+                      r'„\1”', text)
         text = re.sub(r'(?<!\w)"([^„”“"\n]*[' + LETTERS + r'][^„”“"\n]*)„(?!\w)', r'„\1”', text)
         # Niemieckie »tak« i francuskie «tak» jako cudzysłów główny (poza otwartym „…”).
         text = re.sub(r'»([^«»\n]*[' + LETTERS + r'][^«»\n]*)«', r'„\1”', text)
@@ -1332,7 +1432,9 @@ def correct_editorial_text(text, enabled=None, trim_start=True, trim_end=True, *
         text = re.sub(r'(?<!\w)"([^"\n]+)"', lambda m: '"' + m[1].strip(' \u00a0\u202f') + '"', text)
         text = _tracked(counts, 'inside_quotes', before, text)
     if 'ellipsis' in enabled:
-        text = _tracked(counts, 'ellipsis', text, re.sub(r'\.{3,}', '…', text))
+        text = _tracked(counts, 'ellipsis', text, re.sub(
+            # Także rozstrzelone „dodał. ..” i „. . .” oraz „Co ty..?” (niepełny wielokropek przed ? i !).
+            r'\.{3,}|(?<!\.)\.(?: \.\.|\. \.| \. \.)(?!\.)|(?<=\w)\.\.(?=[?!])', '…', text))
     if 'quote_punct' in enabled:
         before = text
         # Polska interpunkcja: przecinek, średnik, dwukropek i kropka stoją zawsze za cudzysłowem
@@ -1340,7 +1442,7 @@ def correct_editorial_text(text, enabled=None, trim_start=True, trim_end=True, *
         text = re.sub(r'([,;:])([”»])', r'\2\1', text)
         # Kropka przed cudzysłowem znika, gdy zdanie trwa dalej („tak.” – powiedział; „tak.” i wyszedł),
         # a kończy zdanie za cudzysłowem w pozostałych wypadkach („tak.”. → „tak”.).
-        text = re.sub(r'\.([”»])(?=' + H + r'*[–—]|' + H + r'+[' + LOWER + r'])', r'\1', text)
+        text = re.sub(r'\.([”»])(?=' + H + r'*[–—' + LOWER + r']|[,;:])', r'\1', text)
         text = re.sub(r'\.([”»])\.?', r'\1.', text)
         text = _tracked(counts, 'quote_punct', before, text)
     if 'inside_brackets' in enabled:
@@ -1382,6 +1484,12 @@ def correct_editorial_text(text, enabled=None, trim_start=True, trim_end=True, *
                       and text[m.end() + 1:m.end() + 2].isdigit() else '–', text)
         # Łącznik tuż po kropce, znaku zapytania lub wykrzyknika przed spacją to myślnik: „Tak.- Nie”.
         text = re.sub(r'(?<=[.?!…])-(?=' + H + r')', ' –', text)
+        # Sklejony z obu stron („Co robisz?-zapytał”, „Powiedział:-Nie!”, „Tak.-Nie.”); po kropce tylko przed
+        # wielką literą, bo „inż.-arch.” to zapis skrótu.
+        text = re.sub(r'(?<=[?!…:])-(?=[' + LETTERS + r'„“"])|(?<=[' + LOWER + r']{2}\.)-(?=[' + UPPER + r'„“"])',
+                      ' – ', text)
+        # Myślnik przyklejony tylko do następnego słowa: „że -nie przyjdzie”.
+        text = LEFT_SPACED_HYPHEN_RE.sub(_left_spaced_hyphen, text)
         # Kwestia dialogowa na początku linii; przed liczbą tylko z odstępem (minus pisze się „-5”).
         text = re.sub(
             r'(^|\n)' + H + r'*-(?:' + H + r'*(?=[' + LETTERS + r'„“"])|' + H + r'+(?=\d))',
@@ -1500,6 +1608,9 @@ def correct_editorial_text(text, enabled=None, trim_start=True, trim_end=True, *
         # Cudzysłów prosty tylko otwierający (przed literą); zamykający na końcu akapitu zostaje przy kropce.
         text = re.sub(r'(?<=[,;:!?])(?=[' + LETTERS + r'„“]|"[' + LETTERS + r'])', ' ', text)
         text = re.sub(r'(?<=\.)(?=[' + LETTERS + r'„“]|"[' + LETTERS + r'])', ' ', text)
+        # Po cudzysłowie zamykającym: „Hej!” powiedział, „Hej” powiedział; końcówki („Newsweek”u, „PiS”owski)
+        # zostają, dlatego po literze tylko słowo od czterech liter, które nie jest przyrostkiem -ow….
+        text = re.sub(r'(?<=[.?!…,]”)(?=[' + LETTERS + r'])|(?<=[' + LETTERS + r']”)(?=(?!ow)[' + LOWER + r']{4})', ' ', text)
         # Wielokropek między wyrazami (godziny…a potem); „…i” na początku fragmentu zostaje.
         text = re.sub(r'(?<=[' + LETTERS + r']…)(?=[' + LETTERS + r'])', ' ', text)
         # Przecinek przed liczbą wymaga spacji, chyba że tworzy liczbę dziesiętną.
@@ -1515,6 +1626,8 @@ def correct_editorial_text(text, enabled=None, trim_start=True, trim_end=True, *
     # Po zaimkach: „Był Nie najlepszy” → „nie najlepszy” → „nienajlepszy”; przed wielką literą po kropce.
     if enabled & ORTHOGRAPHY_2026_KEYS:
         text = _orthography_2026(text, enabled, counts)
+    if 'attribution_dot' in enabled:
+        text = _tracked(counts, 'attribution_dot', text, _drop_attribution_dots(text))
     if 'sentence_case' in enabled:
         text = _tracked(counts, 'sentence_case', text, _capitalize_sentences(text))
     if 'trim' in enabled:

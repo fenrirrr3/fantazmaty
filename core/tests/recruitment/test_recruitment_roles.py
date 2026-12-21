@@ -83,63 +83,20 @@ class RecruitmentRoleTests(TestCase):
         record.refresh_from_db()
         self.assertCountEqual(record.mail_roles, ["editors", "proofreaders", "sound"])
 
-    def test_admin_and_page_add_multiple_roles_and_reject_invalid_roles(self):
-        """Dodanie zgłoszenia w adminie i na stronie (core:recruitment_add): kilka ról naraz, nieznana rola odrzuca całość."""
-        payload = {
-            "first_name": "Nowa",
-            "last_name": "Osoba",
-            "email": "new@example.test",
-            "submitted_at": "2026-10-08",
-        }
-        for url, extra, invalid_status, target in (
-            (reverse("admin:core_recruitment_add"), {"_save": "Zapisz"}, 200, None),
-            (reverse("core:recruitment_add"), {}, 400, reverse("core:recruitment_list")),
-        ):
-            with self.subTest(url=url):
-                Recruitment.objects.all().delete()
-                self.assertEqual(self.client.get(url).status_code, 200)
-                response = self.client.post(url, {**payload, **extra, "selected_roles": ["editors", "fake"]})
-                self.assertEqual(response.status_code, invalid_status)
-                self.assertFalse(Recruitment.objects.exists())
-                response = self.client.post(url, {**payload, **extra, "selected_roles": ["editors", "illustrators"]})
-                self.assertEqual(response.status_code, 302)
-                if target:
-                    self.assertEqual(response.url, target)
-                record = Recruitment.objects.get()
-                self.assertCountEqual(
-                    record.role_decisions.values_list("role", flat=True), ["editors", "illustrators"]
-                )
-                self.assertTrue(all(row.status == "new" for row in record.role_decisions.all()))
-
-    def test_legacy_edit_url_changes_actual_roles_and_checks_version(self):
-        record = Recruitment.objects.create(
-            first_name="Jan",
-            last_name="Kandydat",
-            email="jan@example.test",
-            mail_roles=["editors"],
-            mail_fingerprint="b" * 64,
-        )
-        url = reverse("core:recruitment_edit", args=[record.pk])
-        page = self.client.get(url)
-        self.assertEqual(page.status_code, 200)
-        self.assertEqual(list(page.context["form"].fields), ["first_name", "last_name", "applicant_name", "email",
-                                                             "selected_roles", "submitted_at", "notified", "notes"])
-        payload = {
-            "first_name": "Jan",
-            "last_name": "Kandydat",
-            "email": record.email,
-            "submitted_at": "2026-10-08",
-            "selected_roles": ["proofreaders", "illustrators"],
-            "version": record.updated_at.isoformat(),
-        }
-        self.assertEqual(self.client.post(url, payload).status_code, 302)
-        record.refresh_from_db()
-        self.assertEqual(record.mail_roles, ["proofreaders", "illustrators"])
-        self.assertCountEqual(
-            record.role_decisions.values_list("role", flat=True),
-            ["editors", "proofreaders", "illustrators"],
-        )
-        self.assertEqual(self.client.post(url, payload).status_code, 409)
+    def test_admin_adds_multiple_roles_and_rejects_invalid_roles(self):
+        """Dodanie zgłoszenia w adminie: kilka ról naraz, nieznana rola odrzuca całość."""
+        payload = {"first_name": "Nowa", "last_name": "Osoba", "email": "new@example.test",
+                   "submitted_at": "2026-10-08", "_save": "Zapisz"}
+        url = reverse("admin:core_recruitment_add")
+        self.assertEqual(self.client.get(url).status_code, 200)
+        response = self.client.post(url, {**payload, "selected_roles": ["editors", "fake"]})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Recruitment.objects.exists())
+        response = self.client.post(url, {**payload, "selected_roles": ["editors", "illustrators"]})
+        self.assertEqual(response.status_code, 302)
+        record = Recruitment.objects.get()
+        self.assertCountEqual(record.role_decisions.values_list("role", flat=True), ["editors", "illustrators"])
+        self.assertTrue(all(row.status == "new" for row in record.role_decisions.all()))
 
 
 class RecruitmentRoleChoicesTests(SimpleTestCase):

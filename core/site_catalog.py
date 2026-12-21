@@ -329,8 +329,8 @@ def plan_digest(plan):
 def apply_update(plan):
     """Dopisuje nowe opowiadania na końcu antologii; niczego nie usuwa ani nie nadpisuje. Zwraca ich liczbę."""
     catalog_anthology = plan['anthology']
-    position = catalog_anthology.stories.order_by('-position').values_list('position', flat=True).first() or 0
-    for position, entry in enumerate(plan['new_stories'], start=position + 1):
+    last = catalog_anthology.stories.order_by('-position').values_list('position', flat=True).first() or 0
+    for position, entry in enumerate(plan['new_stories'], start=last + 1):
         _create_story(catalog_anthology, entry, position)
     if plan['new_stories']:
         catalog_anthology.save(update_fields=['updated_at'])

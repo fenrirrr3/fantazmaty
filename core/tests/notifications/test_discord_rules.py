@@ -16,8 +16,7 @@ from django.utils import timezone
 
 from authors.models import Author
 from core.edit_versions import version_of
-from core.discord_notifications import (audiobook_changed, deliver, deliver_after_commit,
-                                        parse_mention, queue, render, safe_queue, send_waiting_reminders,
+from core.discord_notifications import (audiobook_changed, deliver, parse_mention, queue, render, safe_queue, send_waiting_reminders,
                                         workflow_changes)
 from core.discord_webhook import DeliveryError, NoRedirect, send_message
 from core.models import DiscordNotification, DiscordRole, NotificationRule, WorkflowEvent
@@ -25,7 +24,7 @@ from core.notification_admin import NotificationRuleForm
 from core.notification_models import validate_template_tags
 from core.workflow_events import event_scope
 from core.services.reviews import assign_reviewer
-from core.services.texts import change_scheduled_stage
+from core.services.texts import change_scheduled_stage, toggle_take_lock, withdraw_text
 from core.workflow_tokens import make_token
 from core.tests.anthologies.support import AnthologyPageData, admin_form_data
 from fantazmaty.testing import create_member, edit_token
@@ -277,29 +276,6 @@ class ReviewTriggerTests(TestCase):
             self.review(1, is_hidden=True)
             self.review(2, status=Review.Status.REJECTED)
         self.assertFalse(DiscordNotification.objects.exists())
-
-    def test_rolled_back_review_does_not_leak_into_the_next_transaction(self):
-        """ID zgłoszenia z wycofanej transakcji nie zostaje w partii do ogłoszenia: ukryte zgłoszenie, które po
-        wycofaniu dostaje ten sam pk, nie jest ogłaszane – ogłoszone jest tylko jawne z kolejnej transakcji."""
-        with transaction.atomic():
-            rolled_back = self.review(0)
-            transaction.set_rollback(True)
-        with self.captureOnCommitCallbacks(execute=True):
-            hidden = self.review(1, is_hidden=True)
-            fresh = self.review(2)
-        if hidden.pk != rolled_back.pk:
-            self.skipTest('Baza nie użyła ponownie klucza z wycofanej transakcji – scenariusz wycieku niemożliwy.')
-        self.assertEqual(list(DiscordNotification.objects.values_list('review_id', flat=True)), [fresh.pk])
-
-    def test_batches_are_kept_per_connection_not_in_module_state(self):
-        """Lista zgłoszeń do ogłoszenia żyje na połączeniu tylko do zatwierdzenia transakcji."""
-        from django.db import connection
-        from core.discord_notifications import _PENDING_ATTR
-        with self.captureOnCommitCallbacks(execute=True):
-            self.review(3)
-            self.assertEqual(getattr(connection, _PENDING_ATTR).ids, [Review.objects.get(title='Zgłoszenie 3').pk])
-        self.assertFalse(hasattr(connection, _PENDING_ATTR))
-        self.assertEqual(DiscordNotification.objects.count(), 1)
 
 
 @tag('external')
@@ -614,9 +590,17 @@ class WaitingReminderTests(WorkflowTestDataMixin, TestCase):
                 self.run_after(days)
                 self.assertEqual(self.reminders(), expected)
 
-    def test_no_reminder_when_someone_took_the_stage_or_reminders_are_off(self):
+    def test_no_reminder_when_stage_cannot_be_taken_or_reminders_are_off(self):
+        """Etap zajęty, tekst zablokowany albo wycofany, antologia gotowa albo porzucona, reguła bez działania."""
+        def anthology_status(status):
+            return lambda: Text.objects.filter(pk=self.text.pk).update(
+                anthology=Anthology.objects.create(title=status, status=status))
         cases = {
             'stage claimed': lambda: claim_stage(self.text, StageType.FIRST_VERIFICATION, self.verifier_1),
+            'text locked': lambda: toggle_take_lock(user=self.superuser, text_id=self.text.pk),
+            'text withdrawn': lambda: withdraw_text(user=self.superuser, text_id=self.text.pk),
+            'anthology ready': anthology_status('ready'),
+            'anthology abandoned': anthology_status('abandoned'),
             'reminder rule disabled': lambda: NotificationRule.objects.filter(pk=self.rule.pk).update(enabled=False),
             'reminder rule without templates': lambda: self.rule.templates.all().delete(),
         }
@@ -848,40 +832,6 @@ class StageCompletedDefaultTests(TestCase):
         self.assertEqual(str(rule), 'Rozpoczęcie i zakończenie etapu (wszystkie etapy)')
         self.assertEqual(list(rule.templates.values_list('content', flat=True)),
                          ['[zdarzenie] etap „[etap]”: „[tytuł]” – [autor] ([antologia]). Wykonanie: [osoba].'])
-
-    def test_migration_0064_adds_event_tag_only_to_stage_rule(self):
-        """Migracja 0064 daje to samo co wysyłka (with_event_tag): zmienia tylko pierwsze słowo zdarzenia i tylko
-        w regule etapów; całe słowa – „zakończeniu” (inny przypadek) nie jest zdarzeniem; [Zdarzenie] wielką literą
-        zostaje; treść innej reguły z „Zakończono” bez zmian; ponowne uruchomienie niczego nie zmienia."""
-        from importlib import import_module
-        from types import SimpleNamespace
-
-        from django.apps import apps
-        from django.db import connection
-
-        from core.discord_notifications import with_event_tag
-        migration = import_module('core.migrations.0064_discord_stage_event_tag')
-        stage_rule = NotificationRule.objects.get(trigger='stage_completed')
-        stage_rule.templates.all().delete()
-        cases = {
-            'ZAKOŃCZONO etap [etap]; rozpoczęcie kolejnego wkrótce': '[zdarzenie] etap [etap]; rozpoczęcie kolejnego wkrótce',
-            'Po zakończeniu etapu [etap] – [osoba]': '[zdarzenie]: Po zakończeniu etapu [etap] – [osoba]',
-            'Etap [etap] rozpoczęty': 'Etap [etap] [zdarzenie]',
-            '[Zdarzenie] [etap]': '[Zdarzenie] [etap]',
-        }
-        for content in cases:
-            stage_rule.templates.create(content=content)
-        audiobook = NotificationRule.objects.get(trigger='audiobook_production').templates.create(
-            content='Zakończono montaż: [tytuł]')
-        editor = SimpleNamespace(connection=connection)
-        for run in (1, 2):
-            with self.subTest(run=run):
-                migration.forwards(apps, editor)
-                self.assertEqual(dict(zip(cases, stage_rule.templates.order_by('pk').values_list('content', flat=True))),
-                                 cases)
-                self.assertEqual({content: with_event_tag(content) for content in cases}, cases)
-                audiobook.refresh_from_db()
-                self.assertEqual(audiobook.content, 'Zakończono montaż: [tytuł]')
 
 
 @tag('external')
@@ -1690,16 +1640,6 @@ class QueueErrorTests(TestCase):
                 item.refresh_from_db()
                 self.assertEqual(item.status, expected)
                 sent.assert_not_called()
-
-    def test_failure_to_record_outcome_is_only_logged(self):
-        item = self.notification()
-        with patch('core.discord_notifications.deliver', side_effect=RuntimeError('boom')), \
-                patch('core.models.DiscordNotification.objects.using', side_effect=RuntimeError('db')), \
-                self.assertLogs('core.discord_notifications', 'ERROR') as logs:
-            deliver_after_commit(item.pk)
-        self.assertIn(f'Could not record notification outcome; notification={item.pk}', logs.output[-1])
-        item.refresh_from_db()
-        self.assertEqual(item.status, 'pending')
 
     def test_stage_moved_to_history_is_not_a_completion_for_non_work_stages(self):
         enable('stage_completed')

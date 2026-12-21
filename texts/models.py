@@ -762,12 +762,7 @@ class TextNote(models.Model):
         if self.created_at is None:
             formatted_date = "bez daty"
         else:
-            created_at = self.created_at
-
-            if timezone.is_aware(created_at):
-                created_at = timezone.localtime(created_at)
-
-            formatted_date = created_at.strftime("%d.%m.%Y %H:%M")
+            formatted_date = timezone.localtime(self.created_at).strftime("%d.%m.%Y %H:%M")
 
         return f"{self.text.title} – {author_name} – {formatted_date}"
 

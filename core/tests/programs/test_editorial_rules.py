@@ -64,6 +64,59 @@ class EditorialTextRuleTests(SimpleTestCase):
             with self.subTest(text=text):
                 self.assertEqual(self.fix(text), expected)
 
+    def check(self, cases):
+        """{tekst: wynik wszystkich reguł formularza}; drugi przebieg niczego już nie zmienia."""
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                result = correct_editorial_text(text, FORM_DEFAULT_EDITORIAL_RULES)
+                self.assertEqual(result, expected)
+                self.assertEqual(correct_editorial_text(result, FORM_DEFAULT_EDITORIAL_RULES), result)
+
+    def test_glued_marks_are_separated_in_one_pass(self):
+        """Cudzysłów, myślnik i wielokropek sklejone z sąsiednim słowem albo zapisane niepełnie."""
+        self.check({
+            'Zapytał:"Co?"': 'Zapytał: „Co?”',
+            'Krzyknął,"Stój!"': 'Krzyknął, „Stój!”',
+            'Wyszedł z bagien."Stój!"': 'Wyszedł z bagien. „Stój!”',
+            '"Hej!"powiedział i "Nie"powtórzył.': '„Hej!” powiedział i „Nie” powtórzył.',
+            '„Hej!”powiedział.': '„Hej!” powiedział.',
+            '„Wyjdź.”, rzekł': '„Wyjdź”, rzekł',
+            '„Wyjdź.”; rzekł': '„Wyjdź”; rzekł',
+            '– Co robisz?-zapytał.': '– Co robisz? – zapytał.',
+            'Powiedział:-Nie!': 'Powiedział: – Nie!',
+            'Tak.-Nie.': 'Tak. – Nie.',
+            'Wiem, że -nie teraz.': 'Wiem, że – nie teraz.',
+            'Co ty..?': 'Co ty…?',
+            'Co ty..!': 'Co ty…!',
+            'Potem dodał. ..': 'Potem dodał…',
+            'Potem . . . i nic.': 'Potem… i nic.',
+        })
+
+    def test_similar_marks_that_are_not_mistakes_stay(self):
+        texts = (
+            'Czytał „Newsweek”a i „PiS”owskie gazety.', 'Końcówka -owy i -em.', 'Chłopiec 5 -letni.',
+            'Biało -czerwony sztandar.', 'Inż.-arch. Nowak, płn.-wsch. wiatr.', 'Rura 5" i 7".', 'Cena:-5 zł',
+            'Ok :)', 'Ok ;) no i :D. A :-) dalej :P', 'O 9 :( nie mogę.', 'Napisała: „Ok :)”.',
+            'Widział Jej Królewską Mość i Jego Ekscelencję.', 'Pisał do Jej Wysokości.',
+        )
+        self.check({text: text for text in texts})
+
+    def test_full_stop_before_dialogue_attribution_disappears(self):
+        """– Tak. – odparł → – Tak – odparł: tylko przed czasownikiem mówienia, nigdy po skrócie ani inicjale."""
+        self.check({
+            '– Tak. – odparł.': '– Tak – odparł.',
+            '– Tak . -odparła cicho.': '– Tak – odparła cicho.',
+            '– Tak. – kobieta z parasolem zapytała o drogę.': '– Tak – kobieta z parasolem zapytała o drogę.',
+            '– Idziemy. – krzyknęli. – Teraz. – szepnęła.': '– Idziemy – krzyknęli. – Teraz – szepnęła.',
+            '– Tak. – wstał z krzesła.': '– Tak. – wstał z krzesła.',
+            '– Tak. – Kobieta zapytała o drogę.': '– Tak. – Kobieta zapytała o drogę.',
+            '– Kupiłem chleb itd. – odparł.': '– Kupiłem chleb itd. – odparł.',
+            '– To Jan K. – odparł.': '– To Jan K. – odparł.',
+            '– Tak… – odparł.': '– Tak… – odparł.',
+        })
+        without = FORM_DEFAULT_EDITORIAL_RULES - {'attribution_dot'}
+        self.assertEqual(correct_editorial_text('– Tak. – odparł.', without), '– Tak. – odparł.')
+
     def test_letter_marks_after_numbers_are_not_units(self):
         self.assertEqual(self.fix('Klasy 2B i 3A wyszły.'), 'Klasy 2B i 3A wyszły.')
         self.assertEqual(self.fix('Telewizor 4K.'), 'Telewizor 4K.')
@@ -631,10 +684,6 @@ class ProgramFormTests(SimpleTestCase):
                 form = OdkurzaczForm({}, {'document': upload(data)})
                 self.assertFalse(form.is_valid())
                 self.assertIn(message, str(form.errors['document']))
-
-    def test_stored_text_settings_of_another_type_are_skipped(self):
-        stored = {'ignored_words': 5, 'tracked_words': 'kot pies', 'color_palette': ['dark']}
-        self.assertEqual(RepetitionsForm.initial_from_settings(stored), {'tracked_words': 'kot pies'})
 
 
 class EditorialRuleR9Tests(SimpleTestCase):

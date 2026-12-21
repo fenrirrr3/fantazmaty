@@ -70,8 +70,29 @@ class AuthorDataTests(SimpleTestCase):
                                     {'author': 'Maria Anna Nowak-Kowalska'}), [('imię i nazwisko', 'Maria Nowak-Kowalska')])
 
 
+def with_text_box(text):
+    """DOCX z polem tekstowym w akapicie; Word zapisuje je dwa razy (mc:Choice i mc:Fallback dla starszych wersji)."""
+    from docx.oxml import parse_xml
+    document = Document()
+    paragraph = document.add_paragraph('Akapit z polem')
+    box = ('<w:txbxContent xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+           f'<w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:txbxContent>')
+    paragraph.runs[0]._r.append(parse_xml(
+        '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+        f'<mc:Choice Requires="wps">{box}</mc:Choice><mc:Fallback>{box}</mc:Fallback></mc:AlternateContent>'))
+    stream = BytesIO()
+    document.save(stream)
+    return stream.getvalue()
+
+
 @tag('docx')
 class DocxFileTests(SimpleTestCase):
+    def test_text_box_is_shown_once_and_checked_for_author_data(self):
+        """Treść pola tekstowego jest w podglądzie jednym osobnym akapitem i też jest sprawdzana pod kątem autora."""
+        preview = docx_file('pole.docx', with_text_box('Julia Moskalik'), AUTHOR)
+        self.assertEqual(preview['paragraphs'], ['Akapit z polem', 'Julia Moskalik'])
+        self.assertEqual([item['label'] for item in preview['author_data']], ['imię i nazwisko'])
+
     def test_preview_is_plain_document_text(self):
         """Podgląd to akapity treści w kolejności – bez nagłówków, stopek, komentarzy i właściwości."""
         data = docx(('Tytuł', 'Drugi akapit\tz tabulatorem'), creator='Julia Moskalik', header='Nagłówek',

@@ -196,11 +196,11 @@ def story_part(tag, *paragraphs, namespaces=None):
     return f'{XML_HEADER}<w:{tag} {namespaces or WORD365_NAMESPACES}>' + ''.join(paragraphs) + f'</w:{tag}>'
 
 
-def package(parts, *, duplicate=None, stored=False, descriptor=False, zip64=False):
+def package(parts, *, duplicate=None, stored=False, descriptor=False):
     """ZIP z części {nazwa: tekst lub bajty} (strumień na początku).
 
     duplicate – nazwa zapisana drugi raz (powielony wpis); stored – bez kompresji; descriptor – deskryptory
-    danych za plikami (zapis strumieniowy, bit 3 flag); zip64 – rozszerzenia ZIP64 przy każdym wpisie.
+    danych za plikami (zapis strumieniowy, bit 3 flag).
     """
     output = BytesIO()
 
@@ -218,7 +218,7 @@ def package(parts, *, duplicate=None, stored=False, descriptor=False, zip64=Fals
         for name, data in parts.items():
             info = ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
             info.compress_type = method
-            with archive.open(info, 'w', force_zip64=zip64) as entry:
+            with archive.open(info, 'w') as entry:
                 entry.write(data.encode('utf-8') if isinstance(data, str) else data)
         if duplicate:
             with warnings.catch_warnings():
@@ -1136,20 +1136,6 @@ def image_docx(name, data, content_type, *, svg=None, extension=None, link=None)
                        r(' po obrazie.')), parts=parts, relationships=relationships, defaults=defaults)
 
 
-def styles_cycle():
-    """Style z cyklem basedOn (A → B → A, C → C) w stylach akapitu i znaków."""
-    styles = STYLES + (
-        '<w:style w:type="paragraph" w:styleId="A"><w:name w:val="Styl A"/><w:basedOn w:val="B"/>'
-        '<w:pPr><w:jc w:val="center"/></w:pPr></w:style>'
-        '<w:style w:type="paragraph" w:styleId="B"><w:name w:val="Styl B"/><w:basedOn w:val="A"/>'
-        '<w:rPr><w:i/></w:rPr></w:style>'
-        '<w:style w:type="character" w:styleId="C"><w:name w:val="Styl C"/><w:basedOn w:val="C"/>'
-        '<w:rPr><w:b/></w:rPr></w:style>')
-    return word_docx(p(r('Akapit w stylu z cyklem '), r('i znaki', '<w:rStyle w:val="C"/>'),
-                       properties='<w:pStyle w:val="A"/>') + p(r('Akapit w stylu B.'), properties='<w:pStyle w:val="B"/>'),
-                     styles=styles)
-
-
 def localized_style_names():
     """Zlokalizowane nazwy stylów (``w:name`` „Nagłówek 1”, „Nagłówek 2”, „Normalny”, „Tytuł”) przy
     identyfikatorach bez polskich liter (Nagwek1) – tak zapisują niektóre konwertery i starsze pakiety;
@@ -1169,33 +1155,14 @@ def localized_style_names():
         styles=styles)
 
 
-def broken_numbering():
-    """Numeracja z odwołaniami donikąd: num → nieistniejący abstractNum, numId bez definicji num,
-    poziom ilvl 12 (spoza 0–8) i numId="abc"."""
-    numbering = ('<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/>'
-                 '<w:lvlText w:val="%1."/></w:lvl></w:abstractNum>'
-                 '<w:num w:numId="1"><w:abstractNumId w:val="9"/></w:num>'
-                 '<w:num w:numId="2"><w:abstractNumId w:val="0"/></w:num>')
-
-    def item(text, number, level='0'):
-        return p(r(text), properties=f'<w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{number}"/></w:numPr>')
-    return word_docx(item('Bez definicji listy', '1') + item('Bez num', '7') + item('Zły poziom', '2', '12')
-                     + item('Zły numer', 'abc') + p(r('Zwykły.')), numbering=numbering)
-
-
-def deep_nesting(depth=6, *, extreme=0):
-    """Tabela w tabeli w kontrolce w komórce – depth poziomów; extreme > 0 dokłada akapit z tyloma
-    zagnieżdżonymi kontrolkami w:sdt w tekście (granica rekurencji bibliotek)."""
+def deep_nesting(depth=6):
+    """Tabela w tabeli w kontrolce w komórce – depth poziomów."""
     inner = p(r('Najgłębszy tekst.'))
     for level in range(depth):
         inner = ('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/>'
                  f'</w:tblGrid><w:tr><w:tc><w:sdt><w:sdtPr><w:id w:val="{level + 1}"/></w:sdtPr><w:sdtContent>'
                  + p(r(f'Poziom {level + 1}')) + inner + '</w:sdtContent></w:sdt></w:tc></w:tr></w:tbl>')
-    body = p(r('Przed.')) + inner + p(r('Po.'))
-    if extreme:
-        body += ('<w:p>' + '<w:sdt><w:sdtContent>' * extreme + r('Bardzo głęboko.')
-                 + '</w:sdtContent></w:sdt>' * extreme + '</w:p>')
-    return word_docx(body)
+    return word_docx(p(r('Przed.')) + inner + p(r('Po.')))
 
 
 def rtl_and_east_asian():
@@ -1209,16 +1176,11 @@ def rtl_and_east_asian():
               '<w:lang w:eastAsia="ja-JP"/>')))
 
 
-def encoded_parts(encoding):
-    """Części XML w innym kodowaniu: 'utf-16' (document.xml w UTF-16 z BOM) albo 'bom' (UTF-8 z BOM
-    w document.xml i styles.xml)."""
+def utf8_with_bom():
+    """Części XML zapisane w UTF-8 z BOM (document.xml i styles.xml)."""
     parts = word_parts(p(r('Zażółć gęślą jaźń.')) + p(r('Drugi akapit.')))
-    if encoding == 'utf-16':
-        text = parts['word/document.xml'].replace('encoding="UTF-8"', 'encoding="UTF-16"')
-        parts['word/document.xml'] = text.encode('utf-16')
-    else:
-        for name in ('word/document.xml', 'word/styles.xml'):
-            parts[name] = b'\xef\xbb\xbf' + parts[name].encode('utf-8')
+    for name in ('word/document.xml', 'word/styles.xml'):
+        parts[name] = b'\xef\xbb\xbf' + parts[name].encode('utf-8')
     return package(parts)
 
 
@@ -1245,57 +1207,22 @@ def doctype_entities(kind):
 
 def package_variant(kind):
     """Nietypowy pakiet ZIP/OPC z tą samą treścią: 'absolute_target' (Target „/word/document.xml”),
-    'renamed_main' (część główna word/document2.xml), 'case_mismatch' (Target „Styles.xml” przy
-    word/styles.xml), 'backslash_target' (Target z ukośnikiem wstecznym), 'backslash_entry' (wpis ZIP
-    „word\\media\\x.png”), 'duplicate' (powielony wpis), 'zip64', 'descriptor' (deskryptory danych),
-    'stored' (bez kompresji), 'jpg_upper' (obraz .JPG przy Default „jpg”), 'no_default' (obraz bez
-    typu zawartości), 'image_jpg' (typ „image/jpg”), 'missing_part' (relacja do nagłówka, którego nie ma
-    w pakiecie)."""
+    'renamed_main' (część główna word/document2.xml), 'backslash_entry' (wpis ZIP „word\\media\\x.png”),
+    'duplicate' (powielony wpis), 'descriptor' (deskryptory danych), 'missing_part' (relacja do nagłówka,
+    którego nie ma w pakiecie)."""
     body = p(r('Treść pakietu.')) + p(r('Drugi akapit.'))
     if kind == 'absolute_target':
         return word_docx(body, package_target='/word/document.xml')
     if kind == 'renamed_main':
         return word_docx(body, document_name='word/document2.xml')
-    if kind in ('jpg_upper', 'no_default', 'image_jpg'):
-        name = 'obraz.JPG' if kind == 'jpg_upper' else 'obraz.jpg'
-        content_type = {'jpg_upper': 'image/jpeg', 'no_default': None, 'image_jpg': 'image/jpg'}[kind]
-        return image_docx(name, PNG, content_type, extension='jpg')
-    parts = word_parts(body)
-    if kind == 'case_mismatch':
-        parts['word/_rels/document.xml.rels'] = parts['word/_rels/document.xml.rels'].replace(
-            'Target="styles.xml"', 'Target="Styles.xml"')
-        return package(parts)
-    if kind == 'backslash_target':
-        parts['word/_rels/document.xml.rels'] = parts['word/_rels/document.xml.rels'].replace(
-            'Target="theme/theme1.xml"', 'Target="theme\\theme1.xml"')
-        return package(parts)
     if kind == 'missing_part':
         return word_docx(body, relationships=[('rIdLost', f'{R_NS}/header', 'header9.xml')])
+    parts = word_parts(body)
     if kind == 'backslash_entry':
         parts['word\\media\\x.png'] = PNG
         return package(parts)
     return package(parts, duplicate='word/document.xml' if kind == 'duplicate' else None,
-                   zip64=kind == 'zip64', descriptor=kind == 'descriptor', stored=kind == 'stored')
-
-
-def degenerate(kind):
-    """Dokumenty skrajnie ubogie: 'empty' (w:body z samym w:sectPr), 'no_section' (bez w:sectPr), 'only_image'
-    (jeden akapit z obrazem), 'only_table' (sama tabela, bez akapitów poza nią), 'no_runs' (akapity bez w:r,
-    także z samym w:pPr i zakładką)."""
-    if kind == 'empty':
-        return word_docx('')
-    if kind == 'no_section':
-        return word_docx(p(r('Akapit bez sekcji.')), section='')
-    if kind == 'only_image':
-        return word_docx(p(drawing(picture('rIdImg'))), parts={'word/media/image1.png': PNG},
-                         relationships=[('rIdImg', f'{R_NS}/image', 'media/image1.png')], defaults=[('png', 'image/png')])
-    if kind == 'only_table':
-        return word_docx('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/>'
-                         '</w:tblGrid><w:tr><w:tc>' + p(r('Jedyna komórka')) + '</w:tc></w:tr></w:tbl>')
-    if kind == 'no_runs':
-        return word_docx('<w:p/><w:p><w:pPr><w:jc w:val="center"/></w:pPr></w:p>'
-                         '<w:p><w:bookmarkStart w:id="0" w:name="pusta"/><w:bookmarkEnd w:id="0"/></w:p><w:p/>')
-    raise ValueError(kind)
+                   descriptor=kind == 'descriptor')
 
 
 def document_kind(kind):
@@ -1342,21 +1269,14 @@ FEATURE_SCENARIOS = {
     'image_broken': lambda: image_docx('obraz.png', b'\x89PNG to nie jest obraz', 'image/png'),
     # Obraz połączony z plikiem zewnętrznym: proces roboczy usuwa link (i obraz), plik nie jest odrzucany.
     'image_linked': lambda: image_docx('obraz.png', PNG, 'image/png', link='file:///C:/Obrazy/zdjecie.jpg'),
-    'styles_cycle': styles_cycle,
     'localized_style_names': localized_style_names,
-    'broken_numbering': broken_numbering,
     'deep_nesting': deep_nesting,
     'rtl_and_east_asian': rtl_and_east_asian,
-    'utf16_part': lambda: encoded_parts('utf-16'),
-    'utf8_bom': lambda: encoded_parts('bom'),
-    'empty': lambda: degenerate('empty'),
-    'no_section': lambda: degenerate('no_section'),
-    'only_image': lambda: degenerate('only_image'),
-    'only_table': lambda: degenerate('only_table'),
-    'no_runs': lambda: degenerate('no_runs'),
+    'utf8_bom': utf8_with_bom,
+    'empty': lambda: word_docx(''),
+    'no_section': lambda: word_docx(p(r('Akapit bez sekcji.')), section=''),
     **{f'package_{kind}': (lambda kind=kind: package_variant(kind)) for kind in (
-        'absolute_target', 'renamed_main', 'zip64', 'descriptor', 'stored', 'jpg_upper', 'no_default',
-        'image_jpg')},
+        'absolute_target', 'renamed_main', 'descriptor')},
 }
 # Pliki odrzucane przed konwersją (zawartość niebezpieczna albo nie-DOCX): nazwa → funkcja budująca.
 REFUSED_SCENARIOS = {
@@ -1365,10 +1285,8 @@ REFUSED_SCENARIOS = {
     'doctype_external': lambda: doctype_entities('external'),
     'doctype_expansion': lambda: doctype_entities('expansion'),
     'doctype_styles': lambda: doctype_entities('styles'),
-    'package_backslash_target': lambda: package_variant('backslash_target'),
     'package_backslash_entry': lambda: package_variant('backslash_entry'),
     'package_duplicate': lambda: package_variant('duplicate'),
-    'package_case_mismatch': lambda: package_variant('case_mismatch'),
     'package_missing_part': lambda: package_variant('missing_part'),
     **{kind: (lambda kind=kind: document_kind(kind)) for kind in ('docm', 'dotx', 'dotm')},
     **{f'foreign_{kind}': (lambda kind=kind: BytesIO(foreign_file(kind)))

@@ -60,7 +60,7 @@ def integrity_issues():
                 issues.append(issue('Sprzeczny zapis zakończenia', f'{text.title}: {stage.get_stage_type_display()}', url))
             if stage.is_released and not stage.is_completed and stage.ended_at is None:
                 opened[stage.stage_type].append(stage)
-        for kind, repeated in opened.items():
+        for repeated in opened.values():
             if len(repeated) > 1:
                 issues.append(issue('Kilka otwartych etapów tego samego rodzaju', f'{text.title}: {repeated[0].get_stage_type_display()}', url))
         if not any(s.stage_type in ('ready', 'withdrawn') for s in stages) and not any(s.repetition_id for s in stages):

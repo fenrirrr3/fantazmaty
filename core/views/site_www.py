@@ -273,7 +273,6 @@ def site_catalog_update_all(request):
     }, status=status)
 
 
-
 @never_cache
 @login_required
 @require_http_methods(['GET', 'POST'])
@@ -300,6 +299,7 @@ def site_catalog_refresh(request):
     return render(request, 'core/site_catalog_refresh.html', {
         'plan': plan, 'plan_token': _plan_token(plan, refresh_digest),
     }, status=status)
+
 
 # --- Słuchaj WWW ----------------------------------------------------------------------------------------------------
 

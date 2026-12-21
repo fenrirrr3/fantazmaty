@@ -15,6 +15,7 @@ from io import BytesIO
 from lxml import etree
 
 W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+FALLBACK = '{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback'
 PREVIEW_CHARS = 200_000
 MAX_PART = 30 * 1024 * 1024
 VOWELS = 'aeiouyąęó'
@@ -44,14 +45,26 @@ def _xml(archive, name):
         raise UnreadableDocx(f'nie można odczytać {name}') from error
 
 
+def _own_nodes(paragraph):
+    """Elementy akapitu bez akapitów zagnieżdżonych (pole tekstowe) – te są osobnymi akapitami."""
+    for node in paragraph:
+        if node.tag != f'{{{W}}}p':
+            yield node
+            yield from _own_nodes(node)
+
+
 def _paragraphs(root):
-    """Tekst akapitów z tabulatorami i podziałami wierszy (także tekst usunięty w śledzeniu zmian)."""
+    """Tekst akapitów z tabulatorami i podziałami wierszy (także tekst usunięty w śledzeniu zmian).
+
+    Pole tekstowe jest w pliku zapisane dwa razy (``mc:AlternateContent`` – wersja dla starszych programów);
+    czytamy tylko pierwszą."""
     if root is None:
         return []
+    etree.strip_elements(root, FALLBACK, with_tail=False)
     result = []
     for paragraph in root.iter(f'{{{W}}}p'):
         pieces = []
-        for node in paragraph.iter():
+        for node in _own_nodes(paragraph):
             if node.tag in (f'{{{W}}}t', f'{{{W}}}delText') and node.text:
                 pieces.append(node.text)
             elif node.tag == f'{{{W}}}tab':

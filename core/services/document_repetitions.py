@@ -21,12 +21,10 @@ if __package__:
     from .document_progress import report as report_progress
     from .document_errors import DocumentInputError
     from .document_stories import document_stories
-    from .document_xml import W
 else:
     from document_progress import report as report_progress
     from document_errors import DocumentInputError
     from document_stories import document_stories
-    from document_xml import W
 
 WINDOW_SIZE = 35
 MIN_WORD_LENGTH = 4
@@ -42,6 +40,27 @@ def _get_nlp():
         return spacy.load(MODEL_NAME, exclude=['ner'])
     except OSError as error:
         raise ImportError('Brakuje polskiego modelu analizy.') from error
+
+
+@lru_cache(maxsize=1)
+def _get_morfeusz():
+    """Słownik fleksyjny SGJP albo None, gdy pakiet nie jest zainstalowany (wtedy decyduje sam model)."""
+    try:
+        import morfeusz2
+    except ImportError:
+        return None
+    return morfeusz2.Morfeusz()
+
+
+@lru_cache(maxsize=50000)
+def _dictionary_lemmas(form):
+    """Hasła słownika dla formy: „rąk” → {ręka}; pusty zbiór dla słów spoza słownika."""
+    morfeusz = _get_morfeusz()
+    if morfeusz is None:
+        return frozenset()
+    # Tylko pierwszy człon: „byłem” to był + -em, a końcówka jest w słowniku osobną formą „być”.
+    return frozenset(lemma.split(':')[0].lower() for start, _, (_, lemma, tags, *_) in morfeusz.analyse(form)
+                     if start == 0 and tags != 'ign')
 
 
 def _unused_pipes(nlp, purpose):
@@ -77,13 +96,22 @@ def _form(word: str) -> str:
     return unicodedata.normalize('NFC', word.lower())
 
 
+# Zakres każdej składowej losowanej barwy. Dolna granica i suma składowych odcinają barwy prawie czarne.
+DARK_RANGE = (30, 160)
+DARK_MIN_SUM = 300
+LIGHT_RANGE = (160, 220)
+
+
 def dark_rgb() -> RGBColor:
-    return RGBColor(*(random.randint(0, 150) for _ in range(3)))
+    while True:
+        color = [random.randint(*DARK_RANGE) for _ in range(3)]
+        if sum(color) >= DARK_MIN_SUM:
+            return RGBColor(*color)
 
 
 def light_rgb() -> RGBColor:
-    # Avoid near-white text on the white pages of generated documents.
-    return RGBColor(*(random.randint(160, 220) for _ in range(3)))
+    # Bez barw prawie białych: na białej stronie byłyby nieczytelne.
+    return RGBColor(*(random.randint(*LIGHT_RANGE) for _ in range(3)))
 
 
 def first5(word: str) -> str:
@@ -100,6 +128,7 @@ class Token:
     color: Optional[RGBColor] = None
     highlight: Optional[int] = None
     ignored: bool = False
+    position: Optional[int] = None  # miejsce w zakresie wyszukiwania (domyślnie numer na liście słów)
 
 
 def _find_repeat_groups(words, window_size=WINDOW_SIZE, include_prefix_matches=False):
@@ -109,6 +138,7 @@ def _find_repeat_groups(words, window_size=WINDOW_SIZE, include_prefix_matches=F
     Wyjątki zajmują pozycje w oknie, ale nie trafiają do indeksu.
     """
     buckets = {}
+    places = [index if token.position is None else token.position for index, token in enumerate(words)]
     for i, token in enumerate(words):
         if not token.ignored:
             if token.lemma:
@@ -124,19 +154,32 @@ def _find_repeat_groups(words, window_size=WINDOW_SIZE, include_prefix_matches=F
     for (kind, value, _), positions in buckets.items():
         key = (kind, value)
         for left, right in zip(positions, positions[1:]):
-            if right - left <= window_size:
+            if places[right] - places[left] <= window_size:
                 groups.setdefault(key, set()).update((left, right))
                 pair = (left, right, 0 if kind == 'lemma' else 1)
                 first_pairs[key] = min(first_pairs.get(key, pair), pair)
     return {key: groups[key] for key in sorted(groups, key=first_pairs.__getitem__)}
 
 
+def _merged_groups(groups):
+    """Grupy o wspólnym słowie to jedno powtórzenie w jednym kolorze: „Marta, Martę” i „Martę, Marcie”."""
+    owner, merged = {}, {}
+    for number, indices in enumerate(groups.values()):
+        joined = {owner[index] for index in indices if index in owner}
+        target = min(joined, default=number)
+        members = merged.setdefault(target, set())
+        members |= indices
+        for other in joined - {target}:
+            members |= merged.pop(other)
+        owner.update(dict.fromkeys(members, target))
+    return [merged[number] for number in sorted(merged)]
+
+
 def _assign_colors(words, groups, color_palette='dark'):
-    for indices in groups.values():
+    for indices in _merged_groups(groups):
         color = light_rgb() if color_palette == 'light' else dark_rgb()
-        for idx in indices:
-            if words[idx].color is None:
-                words[idx].color = color
+        for index in indices:
+            words[index].color = color
 
 
 def _color_spans(tokens):
@@ -318,11 +361,20 @@ def _lemma_map(forms):
             for word, parsed in zip(missing, nlp.pipe(documents, batch_size=BATCH_SIZE,
                                                     disable=disabled)):
                 lemma = _lemma_from_doc(parsed, word)
+                known = _dictionary_lemmas(word)
+                if known and lemma not in known:
+                    lemma = min(known)  # model się pomylił; stały wybór łączy powtórzenia tej samej formy
                 result[word] = lemma
                 _LEMMA_CACHE[(MODEL_NAME, word)] = lemma
                 while len(_LEMMA_CACHE) > _LEMMA_CACHE_LIMIT:
                     _LEMMA_CACHE.popitem(last=False)
         return result
+
+
+def _possible_lemma(token):
+    """Hasło z modelu jest zgodne ze słownikiem albo słownik nie zna słowa (nazwy wymyślone)."""
+    known = _dictionary_lemmas(_form(token.text))
+    return not known or _form(token.lemma_) in known
 
 
 def _context_analysis(texts, *, sentences):
@@ -336,7 +388,8 @@ def _context_analysis(texts, *, sentences):
     disabled = _unused_pipes(nlp, 'context' if sentences else 'lemmas')
     result = []
     for parsed in nlp.pipe(texts, batch_size=BATCH_SIZE, disable=disabled):
-        lemmas = {token.idx: _form(token.lemma_) for token in parsed if token.lemma_ and not token.is_space}
+        lemmas = {token.idx: _form(token.lemma_) for token in parsed
+                  if token.lemma_ and not token.is_space and _possible_lemma(token)}
         spans = [(sentence.start_char, sentence.end_char) for sentence in parsed.sents] if sentences else []
         result.append((lemmas, spans))
     return result
@@ -354,7 +407,23 @@ _INVISIBLE_RUN_CONTENT = frozenset(qn(tag) for tag in (
 ))
 # Miękki enter i podział strony w akapicie rozdzielają słowa jak biały znak.
 _BREAKS = frozenset((qn('w:br'), qn('w:cr')))
+# Opakowania zwykłego tekstu: cudze wstawki (śledzone zmiany), kontrolki treści i znaczniki Worda. Tekst usunięty
+# nie jest analizowany ani nie przerywa zdania; hiperłącza są pomijane (decyzja właściciela).
+_TEXT_WRAPPERS = frozenset(qn(tag) for tag in (
+    'w:ins', 'w:moveTo', 'w:sdt', 'w:sdtContent', 'w:smartTag', 'w:customXml', 'w:dir', 'w:bdo'))
+_SKIPPED_CONTENT = _INVISIBLE_MARKERS | frozenset(qn(tag) for tag in (
+    'w:pPr', 'w:del', 'w:moveFrom', 'w:sdtPr', 'w:sdtEndPr', 'w:smartTagPr', 'w:customXmlPr',
+    'w:moveFromRangeStart', 'w:moveFromRangeEnd', 'w:moveToRangeStart', 'w:moveToRangeEnd'))
 BARRIER = '\ufffc'  # obiekt w tekście (pole, rysunek, przypis): przerywa słowo i sąsiedztwo
+
+
+def _text_children(element):
+    """Dzieci akapitu w kolejności tekstu, także z wnętrza opakowań tekstu (_TEXT_WRAPPERS)."""
+    for child in element:
+        if child.tag in _TEXT_WRAPPERS:
+            yield from _text_children(child)
+        elif child.tag not in _SKIPPED_CONTENT:
+            yield child
 
 
 def _paragraph_layout(para, field_state=None):
@@ -372,9 +441,7 @@ def _paragraph_layout(para, field_state=None):
         text.append(char)
         offset += len(char)
 
-    for child in para._p:
-        if child.tag == qn('w:pPr') or child.tag in _INVISIBLE_MARKERS:
-            continue
+    for child in _text_children(para._p):
         if child.tag != qn('w:r'):
             barrier()
             continue
@@ -519,6 +586,33 @@ def _extra_checks(paragraphs, lemmas, ignored, tracked, options, layouts, senten
     return marks
 
 
+# Krótkie formy słów pomocniczych nie są powtórzeniami, choć mają dłuższą odmianę (go – jego, był – jestem, ma – miał).
+FUNCTION_WORDS = frozenset('''
+a aby ach ale ani aż bo by bym być był byś ci cię co coś czego czy czym cóż da daj dla do dwa dwie dwu eh ej ez gdy
+go ha hm i ich ile im iż ja jak jam je jej już ją kim kto ktoś ku lecz li ma mam me mi miał mieć mną moi moja moje
+moją mu my mych mym mój mą na nad nam nas nasz ni nic nich nie niej nim nią niż no o oba obie obu od ok on ona one
+oni ono oto owa owe pięć po pod poza przy pół sam się sto swe swój swą sześć są ta tak tam te tej ten też
+to trzej trzy tu tuż twe twój twą ty tych tym tyś tą tę u w wam was wasz we wy z za zaś ze ów że żeś
+'''.split())
+
+
+def _content_word(word):
+    """Krótkie słowo, którego odmiana może być dłuższa: rąk – ręce, psa – pies, dom – domu."""
+    return len(word) > 1 and word.isalpha() and not word.isupper() and _form(word) not in FUNCTION_WORDS
+
+
+def _skip_short_words(words, min_word_length):
+    """Krótka forma liczy się tylko wtedy, gdy hasło słownikowe albo inna jego forma w tekście ma wymaganą długość."""
+    longest = {}
+    for token in words:
+        for lemma in {token.lemma, token.context_lemma} - {None}:
+            longest[lemma] = max(longest.get(lemma, len(lemma)), token.word_len)
+    for token in words:
+        if token.word_len < min_word_length and max(
+                longest.get(lemma, 0) for lemma in (token.lemma, token.context_lemma)) < min_word_length:
+            token.ignored = True
+
+
 def color_document(source, *, window_size=35, min_word_length=4,
                    ignored_words='', tracked_words='', analysis_options=None,
                    include_prefix_matches=False, color_palette='dark', analysis_unlimited=False):
@@ -543,24 +637,24 @@ def color_document(source, *, window_size=35, min_word_length=4,
     # tylko w obrębie tej samej części.
     stories, commit = document_stories(doc, include_fallback=False)
     stories = [story for story in stories if story.paragraphs]
-    lengths = [len(p.text) for story in stories for p in story.paragraphs]
+    layouts = [_document_layout(story.paragraphs) for story in stories]
+    lengths = [len(text) for story_layouts in layouts for text, _ in story_layouts]
     # analysis_unlimited: tylko zadania superusera (ustawiane przez serwer, nie z formularza).
     if not analysis_unlimited and (sum(lengths) > 500000 or any(n > 20000 for n in lengths)):
         raise DocumentInputError('analysis_limit')
-    if any(etree._Element.xpath(story.root, './/w:ins | .//w:del | .//w:moveFrom | .//w:moveTo',
-                                namespaces={'w': W}) for story in stories):
-        raise DocumentInputError('tracked_changes')
-    layouts = [_document_layout(story.paragraphs) for story in stories]
     story_words = []
     for story_layouts in layouts:
-        words, locations = [], []
+        words, locations, counted = [], [], 0
         for p_index, (text, _) in enumerate(story_layouts):
             for match in WORD_RE.finditer(text):
                 value = unicodedata.normalize('NFC', match[0])
-                if len(value) >= min_word_length:
-                    words.append(Token(value, word_len=len(value),
+                long_enough = len(value) >= min_word_length
+                if long_enough or _content_word(value):
+                    words.append(Token(value, word_len=len(value), position=counted,
                                        stem5=first5(value) if len(value) >= 5 else None))
                     locations.append((p_index, match.start(), match.end()))
+                # Zakres liczy tylko słowa o wymaganej długości – krótkie formy go nie skracają.
+                counted += long_enough
         story_words.append((words, locations))
     ignored_forms, tracked_forms = parse_word_list(ignored_words), parse_word_list(tracked_words)
     forms = [_form(w.text) for words, _ in story_words for w in words]
@@ -584,6 +678,7 @@ def color_document(source, *, window_size=35, min_word_length=4,
             token.lemma = lemmas.get(_form(token.text), _form(token.text))
             token.context_lemma = context[index][0].get(start)
             token.ignored = token.lemma in ignored or token.context_lemma in ignored
+        _skip_short_words(words, min_word_length)
         groups = _find_repeat_groups(
             words, window_size=window_size, include_prefix_matches=include_prefix_matches
         )

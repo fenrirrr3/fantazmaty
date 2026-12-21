@@ -43,7 +43,7 @@ class VocabularyTerm(models.Model):
         if self.pk:
             previous = type(self).objects.filter(pk=self.pk).values('name', 'kind').first()
             if previous and (previous['name'] != self.name or previous['kind'] != self.kind):
-                raise ValidationError('Zmianę nazwy wykonaj przez scalenie w słowniku, aby zaktualizować powiązane teksty.')
+                raise ValidationError('Zmianę nazwy lub scalenie wykonaj na stronie Słownik – razem z powiązanymi tekstami.')
         if self.canonical_id and (self.canonical_id == self.pk or self.canonical.kind != self.kind or self.canonical.canonical_id):
             raise ValidationError({'canonical': 'Alias musi wskazywać nazwę główną tego samego rodzaju.'})
 

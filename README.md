@@ -72,7 +72,7 @@ zmianach bazy. W poniedziałek nad ranem (harmonogram) i po ręcznym uruchomieni
 konwersją DOCX → PDF/EPUB, kolorowaniem powtórzeń i przebudową DOCX oraz oknem programu
 (Tkinter). Kod programów jest brany z `core/services`, więc po zmianach wystarczy zbudować plik
 ponownie. Na komputerze potrzebny jest Python 3.12+ z pakietami: `python-docx lxml mammoth
-EbookLib fpdf2 Pillow rapidfuzz spacy` i modelem `pl_core_news_sm` (polecenia w nagłówku pliku).
+EbookLib fpdf2 Pillow rapidfuzz spacy morfeusz2` i modelem `pl_core_news_sm` (polecenia w nagłówku pliku).
 
 ## Wdrożenie (PythonAnywhere)
 

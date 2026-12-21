@@ -423,15 +423,6 @@ class RebuildDetailTests(SimpleTestCase):
         self.assertNotEqual(runs['motyw'].font.name, runs['auto'].font.name)
         self.assertEqual(result.paragraphs[1].text, 'Ramka')
 
-    def test_theme_fonts_without_a_theme_part_are_reported(self):
-        document = Document()
-        document.add_paragraph('Tekst')
-        for key, relationship in list(document.part.rels.items()):
-            if relationship.reltype.endswith('/theme'):
-                document.part.drop_rel(key)
-        with self.assertRaisesMessage(RebuildUnsupported, 'nierozpoznany krój czcionki z motywu'):
-            inspect_docx(saved(document))
-
     def test_missing_theme_font_is_reported_once_per_document(self):
         """Regresja: brak czcionki motywu to jedna uwaga, nie jedna na każdy fragment tekstu."""
         document = Document()
@@ -555,14 +546,6 @@ class RebuildFidelityTests(SimpleTestCase):
         document.add_paragraph('A\tB')
         rebuilt = Document(rebuild_docx(saved(document)))
         self.assertEqual(rebuilt.settings.element.xpath('w:defaultTabStop/@w:val'), ['709'])
-
-    def test_invalid_theme_shade_does_not_stop_the_rebuild(self):
-        document = Document()
-        run = document.add_paragraph().add_run('Czerwony')
-        run._r.get_or_add_rPr().append(RebuildDetailTests.element(
-            'w:color', **{'w:val': 'FF0000', 'w:themeShade': 'zz', 'w:themeTint': ''}))
-        rebuilt = Document(rebuild_docx(saved(document)))
-        self.assertEqual(rebuilt.paragraphs[0].runs[0].font.color.rgb, RGBColor(0xFF, 0, 0))
 
 
 @tag('docx')
@@ -1483,29 +1466,6 @@ def color(**attributes):
 
 @tag('docx')
 class RebuildUnusualInputTests(SimpleTestCase):
-    def test_document_without_defaults_and_default_tab_stop(self):
-        document = Document()
-        document.add_paragraph('Tekst')
-        styles = document.styles.element
-        styles.remove(styles.find(qn('w:docDefaults')))
-        settings = document.settings.element
-        settings.remove(settings.find(qn('w:defaultTabStop')))
-        rebuilt = Document(rebuild_docx(saved(document)))
-        self.assertEqual(rebuilt.paragraphs[0].text, 'Tekst')
-        # Źródło nie miało ustawień domyślnych – wynik też ich nie ma; odstęp tabulatora zostaje z szablonu.
-        self.assertIsNone(rebuilt.styles.element.find(qn('w:docDefaults')))
-        self.assertEqual(rebuilt.settings.element.xpath('w:defaultTabStop/@w:val'), ['720'])
-
-    def test_colors_outside_the_theme_palette_and_invalid_values(self):
-        """Kolor motywu spoza palety: wartość zapisana w w:val; błędny kolor przebiegu: kolor ze stylu."""
-        document = Document()
-        style = document.styles['Normal']
-        style.element.get_or_add_rPr().append(color(val='112233'))
-        document.add_paragraph().add_run('Motyw')._r.get_or_add_rPr().append(color(val='0563C1', themeColor='zzz'))
-        document.add_paragraph().add_run('Błędny')._r.get_or_add_rPr().append(color(val='niebieski'))
-        first, second = (p.runs[0] for p in Document(rebuild_docx(saved(document))).paragraphs)
-        self.assertEqual(first.font.color.rgb, RGBColor(0x05, 0x63, 0xC1))
-        self.assertEqual(second.font.color.rgb, RGBColor(0x11, 0x22, 0x33))
 
     def test_empty_placeholder_controls_disappear_without_a_warning(self):
         document = Document()

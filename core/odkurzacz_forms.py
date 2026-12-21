@@ -63,8 +63,8 @@ class ProgramSettingsMixin:
     # Pola wielokrotnego wyboru, przy których zapamiętujemy też listę znanych wtedy opcji: opcja dodana
     # później (np. nowa reguła Odkurzacza) jest zaznaczona tak jak domyślnie, a nie zawsze odznaczona.
     settings_known_choices = ('rules',)
-    # Zapis sprzed listy znanych opcji znał wszystkie opcje poza dodanymi później (reguły „Ortografia 2026”).
-    settings_later_choices = {'rules': ORTHOGRAPHY_2026_KEYS}
+    # Zapis sprzed listy znanych opcji znał wszystkie opcje poza dodanymi później (te reguły).
+    settings_later_choices = {'rules': ORTHOGRAPHY_2026_KEYS | {'attribution_dot'}}
 
     def settings_fields(self):
         return [name for name in self.fields if name not in self.settings_exclude]
@@ -201,7 +201,7 @@ class DocumentConversionForm(ProgramDocumentForm):
 class RepetitionsForm(ProgramDocumentForm):
     color_palette = forms.ChoiceField(label='Kolory powtórzeń', choices=[('dark', 'Ciemne'), ('light', 'Jasne')],
         initial='dark', required=False, help_text='Paleta kolorów liter. Kolory tła dodatkowych oznaczeń pozostają bez zmian.')
-    window_size = forms.IntegerField(label='Zakres wyszukiwania (słowa)', initial=35, min_value=1, max_value=500)
+    window_size = forms.IntegerField(label='Zakres wyszukiwania (ile słów dalej)', initial=35, min_value=1, max_value=500)
     min_word_length = forms.IntegerField(label='Minimalna długość słowa', initial=4, min_value=1, max_value=100)
     ignored_words = forms.CharField(label='Ignorowane słowa', required=False, max_length=10000,
                                    widget=forms.Textarea(attrs={'rows': 4}))

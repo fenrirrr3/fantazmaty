@@ -110,7 +110,8 @@ def team_availability(users):
         }
     return result
 
-def profile_assignments(person, *, include_authors):
+
+def profile_assignments(person):
     from texts.extract_volumes import profile_volume_credits
     volume_rows = profile_volume_credits(person)
     completed_volumes = len({row["text"]["anthology"]["pk"] for row in volume_rows})

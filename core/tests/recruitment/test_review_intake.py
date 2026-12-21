@@ -331,14 +331,15 @@ class ExtractListAndFormTests(TestCase):
                 page = self.client.get(url, {'q': query}).context['page_obj']
                 self.assertEqual(sorted(item.title for item in page), titles)
 
-    def test_add_form_checks_title_decisions_and_dates_then_fills_author_data(self):
-        """Dodanie ekstraktu: tytuł przyjęty i odrzucony naraz, decyzja o nienadesłanym tytule i zła data
-        nie zapisują rekordu; poprawny wpis bierze imię i e-mail z autora i ustala rodzaj decyzji."""
+    def test_edit_form_checks_title_decisions_and_dates_then_fills_author_data(self):
+        """Edycja ekstraktu: tytuł przyjęty i odrzucony naraz, decyzja o nienadesłanym tytule i zła data
+        nie zapisują zmian; poprawny wpis bierze imię i e-mail z autora i ustala rodzaj decyzji, a stary formularz – 409."""
         author = Author.objects.create(first_name='Ola', last_name='Pióro', email='ola@example.com')
         self.client.force_login(create_superuser())
-        url = reverse('core:extract_add')
-        self.assertEqual(self.client.get(url).status_code, 200)
-        data = {'author': author.pk, 'title': 'Księżyc; Słońce', 'submission_dates': '2026-03-01; 2026-03-04',
+        extract = Extract.objects.create(author=author, full_name='x', email='x@example.com', title='Dawny',
+                                         recruitment='Ekstrakt 2026')
+        url = reverse('core:extract_edit', args=[extract.pk])
+        data = {'version': self.client.get(url).context['version'], 'author': author.pk, 'title': 'Księżyc; Słońce', 'submission_dates': '2026-03-01; 2026-03-04',
                 'recruitment': 'Ekstrakt 2027', 'accepted_titles': 'Księżyc', 'rejected_titles': 'Słońce'}
         for changes, field, message in (
             ({'rejected_titles': 'Księżyc'}, 'rejected_titles', 'Ten sam tytuł nie może być przyjęty i odrzucony.'),
@@ -350,9 +351,10 @@ class ExtractListAndFormTests(TestCase):
                 response = self.client.post(url, {**data, **changes})
                 self.assertEqual(response.status_code, 400)
                 self.assertIn(message, ' '.join(response.context['form'].errors[field]))
-                self.assertFalse(Extract.objects.exists())
+                self.assertEqual(Extract.objects.get().title, 'Dawny')
         response = self.client.post(url, data)
         self.assertRedirects(response, reverse('core:extract_list'), fetch_redirect_response=False)
-        extract = Extract.objects.get()
+        self.assertEqual(self.client.post(url, data).status_code, 409)
+        extract.refresh_from_db()
         self.assertEqual((extract.full_name, extract.email, extract.title, extract.status, str(extract.submitted_at)),
                          ('Ola Pióro', 'ola@example.com', 'Księżyc\nSłońce', Extract.Status.MIXED, '2026-03-01'))

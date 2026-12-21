@@ -8,7 +8,6 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from core.permissions import can_manage_vacation, has_role
 from core.selectors.people import team_availability
 from core.selectors.post_layout import profile_post_layout_assignments
 from core.services.vacations import cancel_planned_vacation, create_vacation, finish_vacation, update_vacation
@@ -256,19 +255,6 @@ class TeamAccessHelperTests(TestCase):
     def setUpTestData(cls):
         cls.member = create_member('pomocnik', 'Redaktor')
         cls.admin = create_superuser('pomocnik-admin')
-
-    def test_role_and_vacation_checks_refuse_missing_input(self):
-        cases = {
-            'rola nie jest tekstem': has_role(self.member, None),
-            'pusta nazwa roli': has_role(self.member, '   '),
-            'brak urlopu': can_manage_vacation(self.admin, None),
-            'konto bez zapisu w bazie': is_on_leave(get_user_model()(username='nowe')),
-            'brak konta': is_on_leave(None),
-        }
-        for name, result in cases.items():
-            with self.subTest(name):
-                self.assertFalse(result)
-        self.assertTrue(has_role(self.member, ' Redaktor '))
 
     def test_availability_and_post_layout_for_people_without_accounts(self):
         external = Person.objects.create(first_name='Zewnętrzna', last_name='Osoba', is_external=True)

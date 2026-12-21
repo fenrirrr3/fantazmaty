@@ -876,9 +876,8 @@ def text_detail_context(*, user, text):
     source_data, opinions = _source_review_data(text, user, include_authors)
 
     open_repetition = text.repetitions.filter(completed_at__isnull=True, canceled_at__isnull=True).first()
-    from workflow.repetitions import repetition_has_work
-    can_cancel_repetition = bool(user.is_superuser and open_repetition and open_repetition.previous_stage_ids
-        and not repetition_has_work(open_repetition))
+    from workflow.repetitions import cancel_refusal
+    can_cancel_repetition = bool(user.is_superuser and open_repetition and not cancel_refusal(open_repetition))
     team = _text_team_members(text, assignments)
     from workflow.availability import claim_access
     from workflow.read_queries import available_stages

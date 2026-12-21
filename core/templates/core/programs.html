@@ -28,6 +28,7 @@
                     <details class="help-tip"><summary aria-label="Pomoc: jak działa Odkurzacz" title="Pomoc"><span aria-hidden="true">?</span></summary>
                         <div class="help-tip-body">
                             <p>Komentarze i śledzone zmiany zostają w pliku (z nazwiskami autorów i datami). Reguły poprawiają tekst widoczny po przyjęciu zmian – tekstu usuniętego śledzoną zmianą nie zmieniają.</p>
+                            <p>Niezamkniętych cudzysłowów i nawiasów oraz sprzecznych znaków (np. „?.”) program nie poprawia sam – po zakończeniu pracy wypisze je z fragmentami tekstu w „Uwagach programu”.</p>
                             <p>Reguły redakcyjne poprawiają cały tekst: treść, tabele, pola tekstowe, nagłówki, stopki i przypisy. Zmiany są wprowadzane bez śledzenia, chyba że wybierzesz pobranie z zaznaczonymi zmianami. Puste akapity pozostają, chyba że wybierzesz ich scalanie.</p>
                             {% include "core/includes/program_document_note.html" %}
                             <p>Przy większym dokumencie pobieranie może rozpocząć się po chwili{% if superuser %}, a jako superuser możesz czekać do {{ superuser_time_limit }} sekund{% endif %}. Oryginał pozostaje na Twoim komputerze.</p>
@@ -223,7 +224,7 @@
                     <label for="{{ repetitions_form.document.id_for_label }}">{{ repetitions_form.document.label }}</label>
                     <details class="help-tip"><summary aria-label="Pomoc: jak działa kolorowanie powtórzeń" title="Pomoc"><span aria-hidden="true">?</span></summary>
                         <div class="help-tip-body">
-                            <p>Oznacza powtarzające się słowa w DOCX, także w rozpoznanych formach odmiany. Narzędzie nie zmienia treści, nie uruchamia Odkurzacza ani nie ujednolica formatowania. <strong>Najpierw zaakceptuj śledzone zmiany.</strong></p>
+                            <p>Oznacza powtarzające się słowa w DOCX, także w rozpoznanych formach odmiany. Narzędzie nie zmienia treści, nie uruchamia Odkurzacza ani nie ujednolica formatowania. Śledzone zmiany i komentarze zostają w pliku: program ogląda tekst widoczny po przyjęciu zmian, a usunięty pomija. Tekst linków też jest pomijany.</p>
                             <p>Analiza obejmuje treść z tabelami i polami tekstowymi oraz osobno nagłówki, stopki i przypisy; pomija hiperłącza, pola Worda (np. spis treści, numery stron) i kontrolki zawartości.</p>
                             <p>Powtórzenia mają kolorowe litery, a własne słowa – żółte tło. Pozostałe oznaczenia zależą od wybranych opcji. Kolory mogą różnić się przy kolejnych uruchomieniach. Przejrzyj zaznaczone fragmenty po pobraniu.</p>
                             {% include "core/includes/program_document_note.html" %}
@@ -243,12 +244,19 @@
             <div class="form-field">
                 <div class="program-label-row">{{ repetitions_form.window_size.label_tag }}
                     <details class="help-tip"><summary aria-label="Pomoc: {{ repetitions_form.window_size.label }}" title="Pomoc"><span aria-hidden="true">?</span></summary>
-                        <div class="help-tip-body"><p>Zakres określa liczbę analizowanych słów, także między akapitami: słowo jest powtórzeniem, gdy wystąpi ponownie w tym zakresie.</p></div>
+                        <div class="help-tip-body"><p>Jak daleko program szuka tego samego słowa. Przy 35 słowo zostanie pokolorowane, jeśli wróci najdalej 35 słów dalej – także w następnym akapicie.</p><p>Do tych 35 liczą się tylko słowa o wymaganej długości minimalnej, bez „i”, „się”, „nie”. W zwykłym tekście to ok. 50 kolejnych słów, czyli 3–5 zdań.</p><p>Mniejsza liczba pokazuje tylko powtórzenia tuż obok siebie, większa także dalsze: 70 to mniej więcej pół strony, 200 – półtorej strony.</p></div>
                     </details>
                 </div>
                 {{ repetitions_form.window_size.errors }}{{ repetitions_form.window_size }}
             </div>
-            <div class="form-field">{{ repetitions_form.min_word_length.label_tag }}{{ repetitions_form.min_word_length.errors }}{{ repetitions_form.min_word_length }}</div>
+            <div class="form-field">
+                <div class="program-label-row">{{ repetitions_form.min_word_length.label_tag }}
+                    <details class="help-tip"><summary aria-label="Pomoc: {{ repetitions_form.min_word_length.label }}" title="Pomoc"><span aria-hidden="true">?</span></summary>
+                        <div class="help-tip-body"><p>Słowa krótsze są pomijane, chyba że mają dłuższą odmianę: przy 4 literach „rąk” liczy się razem z „ręce”, a „psa” z „pies”. Krótkie zaimki, spójniki, przyimki i formy „być” oraz „mieć” zawsze są pomijane.</p></div>
+                    </details>
+                </div>
+                {{ repetitions_form.min_word_length.errors }}{{ repetitions_form.min_word_length }}
+            </div>
             <div class="form-field">
                 <div class="program-label-row">{{ repetitions_form.color_palette.label_tag }}
                     <details class="help-tip"><summary aria-label="Pomoc: {{ repetitions_form.color_palette.label }}" title="Pomoc"><span aria-hidden="true">?</span></summary>

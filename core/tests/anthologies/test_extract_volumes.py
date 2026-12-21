@@ -143,7 +143,7 @@ class ExtractVolumeCreditTests(TestCase):
                          'Ekstrakty 1 – Redakcja: Anna Próbna')
 
     def test_volume_history_without_account_and_ordinary_book_unchanged(self):
-        rows, summary = profile_assignments(self.person, include_authors=True)
+        rows, summary = profile_assignments(self.person)
         self.assertEqual(len(rows), 2)
         self.assertEqual(summary['completed'], 2)
         self.assertTrue(all(row['text']['authors']['all'] == [] for row in rows))
@@ -171,7 +171,7 @@ class ExtractVolumeCreditTests(TestCase):
         PostLayoutAssignment.objects.create(
             anthology=self.volumes[1], proofreader=user, historical=True, status='completed',
             page_from=None, page_to=None, assigned_start=None, created_by=None)
-        rows, _ = profile_assignments(self.person, include_authors=True)
+        rows, _ = profile_assignments(self.person)
         self.assertEqual(len(rows), 2)
 
     def test_volume_records_cannot_be_added_or_deleted_in_admin(self):
@@ -198,7 +198,7 @@ class ExtractVolumePageTests(AnthologyPageData, TestCase):
                 self.assertNotContains(page, "Osoby i wykonane prace")
             else:
                 self.assertContains(page, "Osoby i wykonane prace")
-        rows, summary = profile_assignments(person, include_authors=True)
+        rows, summary = profile_assignments(person)
         self.assertEqual({r["role"] for r in rows}, set(permitted))
         self.assertEqual(len(rows), 12)
         self.assertEqual(summary["completed"], 3)

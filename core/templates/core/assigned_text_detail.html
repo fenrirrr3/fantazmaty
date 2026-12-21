@@ -591,7 +591,7 @@
 
     {% if not is_extract_volume %}{% include "core/includes/text_production.html" %}{% endif %}
 
-    {% if can_cancel_repetition %}<form method="post" action="{% url 'core:cancel_workflow_repetition' text.pk open_repetition.pk %}" data-confirm="Anulować niepodjęte powtórzenie i przywrócić poprzedni stan?">{% csrf_token %}{% edit_version %}<button type="submit" class="secondary-button">Anuluj niepodjęte powtórzenie</button><p class="form-help">Dostępne, jeśli nie rozpoczęto ani nie zarezerwowano pracy.</p></form>{% endif %}
+    {% if can_cancel_repetition %}<form method="post" action="{% url 'core:cancel_workflow_repetition' text.pk open_repetition.pk %}" data-confirm="Anulować niepodjęte powtórzenie i przywrócić poprzedni stan?">{% csrf_token %}{% edit_version %}<button type="submit" class="secondary-button">Anuluj niepodjęte powtórzenie</button><p class="form-help">Dostępne, dopóki nikt nie rozpoczął ani nie zaplanował pracy w powtórzeniu.</p></form>{% endif %}
     {% if user.is_superuser or can_view_stage_history %}
     <div class="two-columns text-detail-pair" data-detail-pair="credits-history">
         {% include "core/includes/text_credits.html" %}

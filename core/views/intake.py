@@ -17,32 +17,8 @@ from core.permissions import coordinator_required, superuser_required
 from core.filtering import facet_queryset
 from core.pagination import paginate_items
 from core.intake_forms import ExtractForm, SingleReviewForm
-from core.recruitment_admin_forms import RecruitmentAdminForm
-from core.models import Recruitment
 from texts.models import Extract, Text
 from texts.blacklist import apply_blacklist
-
-
-def _edit(request, model, form_class, title, route, pk):
-    instance = get_object_or_404(model, pk=pk) if pk else None
-    form = form_class(request.POST if request.method == 'POST' else None, instance=instance)
-    if model is Recruitment:
-        from core.permissions import can_use_recruitment_mailbox
-        if not can_use_recruitment_mailbox(request.user):
-            form.fields['notified'].disabled = True
-    if request.method == 'POST' and form.is_valid():
-        with transaction.atomic():
-            if instance:
-                locked = model.objects.select_for_update().get(pk=pk)
-                if request.POST.get('version') != locked.updated_at.isoformat():
-                    return render(request, 'core/edit_conflict.html', status=409)
-            form.save()
-        messages.success(request, 'Zapisano zgłoszenie.')
-        return redirect(f'core:{route}_list')
-    return render(request, 'core/intake_form.html', {'form': form, 'title': title,
-        'notified_at': instance.notified_at if instance and model is Recruitment else None,
-        'version': request.POST.get('version', '') if request.method == 'POST' else instance.updated_at.isoformat() if instance else ''},
-        status=400 if request.method == 'POST' else 200)
 
 
 @never_cache
@@ -77,8 +53,22 @@ def extract_list(request):
 @login_required
 @require_http_methods(['GET', 'POST'])
 @coordinator_required
-def extract_edit(request, pk=None):
-    return _edit(request, Extract, ExtractForm, 'Ekstrakt', 'extract', pk)
+def extract_edit(request, pk):
+    extract = get_object_or_404(Extract, pk=pk)
+    version = extract.updated_at.isoformat()
+    form = ExtractForm(request.POST if request.method == 'POST' else None, instance=extract)
+    if request.method == 'POST':
+        version = request.POST.get('version', '')
+        if form.is_valid():
+            with transaction.atomic():
+                locked = Extract.objects.select_for_update().get(pk=pk)
+                if version != locked.updated_at.isoformat():
+                    return render(request, 'core/edit_conflict.html', status=409)
+                form.save()
+            messages.success(request, 'Zapisano zgłoszenie.')
+            return redirect('core:extract_list')
+    return render(request, 'core/extract_edit.html', {'form': form, 'version': version},
+                  status=400 if request.method == 'POST' else 200)
 
 
 @never_cache
@@ -88,14 +78,6 @@ def extract_edit(request, pk=None):
 def recruitment_list(request):
     from core.views.recruitment_mailbox import recruitment_register
     return recruitment_register(request)
-
-
-@never_cache
-@login_required
-@require_http_methods(['GET', 'POST'])
-@coordinator_required
-def recruitment_edit(request, pk=None):
-    return _edit(request, Recruitment, RecruitmentAdminForm, 'Zgłoszenie rekrutacyjne', 'recruitment', pk)
 
 
 def _author_initial(request):

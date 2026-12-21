@@ -115,7 +115,7 @@ class ImportedWorkTests(TestCase):
         person = self.people[2]
         summary = _imported_work_summary(person)
         self.assertEqual({r["role"]: r["texts"] for r in summary}, dict.fromkeys(IMPORT_ONLY_ROLES, 1))
-        rows, totals = _profile_assignments(person, include_authors=False)
+        rows, totals = _profile_assignments(person)
         self.assertEqual(rows, [])
         self.assertEqual(totals, {"active": 0, "reserved": 0, "completed": 0})
         self.assertFalse(list(my_texts_context(user=person.user, selected_view="all", params=QueryDict())["texts"]))

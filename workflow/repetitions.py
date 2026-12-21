@@ -248,11 +248,20 @@ def finish_repetition(stage, ended_at):
     return next_stage
 
 
-def repetition_has_work(run):
-    """Kolejka ma rozpoczętą lub zakończoną pracę albo rezerwację osoby."""
+def cancel_refusal(run):
+    """Powód, dla którego nie można anulować otwartej kolejki, albo pusty napis.
+
+    Osoby wyznaczone przy tworzeniu powtórzenia nie przeszkadzają – liczy się rozpoczęta praca. Cofnąć można tylko
+    powtórzenie gotowego tekstu: w tekście w toku powtórzenie zakończyło trwające etapy i nie ma do czego wrócić.
+    """
     from django.db.models import Q
-    return (run.stages.filter(Q(started_at__isnull=False) | Q(is_completed=True)).exists()
-            or run.assignments.filter(assigned_to__isnull=False).exists())
+    if not run.previous_stage_ids:
+        return 'Starsza kolejka nie ma zapisanego stanu do przywrócenia; wymaga sprawdzenia przez administratora.'
+    if run.stages.filter(Q(started_at__isnull=False) | Q(is_completed=True)).exists():
+        return 'Nie można anulować kolejki z rozpoczętą lub zaplanowaną pracą.'
+    if not S.objects.filter(pk__in=run.previous_stage_ids, stage_type=S.StageType.READY).exists():
+        return 'Anulować można tylko powtórzenie gotowego tekstu – to zakończyło trwające etapy.'
+    return ''
 
 
 @_locked_text_operation
@@ -263,10 +272,8 @@ def cancel_repetition(text, user, *, repetition_id):
     run = text.repetitions.get(pk=repetition_id)
     if run.completed_at or run.canceled_at:
         raise ValidationError('Ta kolejka jest już zamknięta.')
-    if not run.previous_stage_ids:
-        raise ValidationError('Starsza kolejka nie ma zapisanego stanu do przywrócenia; wymaga sprawdzenia przez administratora.')
-    if repetition_has_work(run):
-        raise ValidationError('Nie można anulować kolejki z rozpoczętą pracą lub rezerwacją.')
+    if refusal := cancel_refusal(run):
+        raise ValidationError(refusal)
     from core.workflow_events import remember
     from texts.models import Text
     remember(Text,text,text._state.db or 'default')

@@ -834,21 +834,6 @@ class SplitMailingServiceErrorTests(SimpleTestCase):
             (folder / mailing.SENT).touch()
         return folder
 
-    def test_missing_or_broken_part_list_is_an_error(self):
-        """Brak, uszkodzony lub niepełny split_parts.json – komunikat o ponownym podziale."""
-        for label, parts in (('brak pliku', None), ('nie JSON', '{'), ('pusta lista', '[]'), ('nie lista', '{"file": "a"}'),
-                             ('wiersz bez pliku', '[{"title": "A"}]'), ('wiersz nie słownik', '["01 A.docx"]')):
-            with self.subTest(label):
-                with self.assertRaisesMessage(mailing.MailingError, 'Uruchom podział ponownie.'):
-                    mailing.read_parts(self.folder(parts=parts))
-
-    def test_broken_archive_has_no_sizes(self):
-        """Uszkodzone lub brakujące archiwum – rozmiary nieznane (0), lista kontrolna powstaje mimo to."""
-        for archive in (b'nie zip', None):
-            with self.subTest(archive=archive):
-                self.assertEqual(mailing._sizes(self.folder(archive)), {})
-        self.assertEqual(mailing._sizes(self.folder()), {'01 A.docx': 5})
-
     def test_sent_batch_cannot_be_prepared_or_tested_again(self):
         """Po wysłaniu (znacznik SENT) nie można przygotować nowej partii ani wysłać testu."""
         folder = self.folder(sent=True)

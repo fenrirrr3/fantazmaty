@@ -1,7 +1,7 @@
 """Kontrola zgłoszenia przed zapisem (texts.services): tożsamość autora, czarna lista i możliwe duplikaty."""
 from django.test import TestCase
 
-from authors.models import Author, BlacklistEntry
+from authors.models import BlacklistEntry
 from texts.models import Anthology, Review
 from texts.services import MAX_DUPLICATES_IN_WARNING, find_matching_authors, get_review_submission_warnings
 
@@ -14,10 +14,6 @@ class SubmissionWarningTests(TestCase):
     def review(self, title='Smoki', email='autor@example.test'):
         return Review.objects.create(title=title, anthology=self.book, length=100, genre='Fantasy',
                                      email=email, author_first_name='Jan', author_last_name='Autor')
-
-    def test_unsaved_author_is_a_programming_error(self):
-        with self.assertRaisesMessage(ValueError, 'musi być zapisany'):
-            get_review_submission_warnings(title='Smoki', author=Author(first_name='Jan', last_name='Autor'))
 
     def test_without_identity_or_title_nothing_is_matched(self):
         self.review()

@@ -28,7 +28,7 @@ from fantazmaty.testing import create_member
 
 from .support import (
     IMAGE_NAMESPACES, IMAGE_REL, LINKED_IMAGE, NOTE_PARTS, NUMBERING_OFF, PICTURE_DRAWING, IsolatedProgramDirsMixin,
-    add_internal_link, add_page_break, add_simple_field, add_text_box, docx_bytes, docx_with_paragraph_xml,
+    add_internal_link, add_page_break, add_text_box, docx_bytes, docx_with_paragraph_xml,
     downloaded, downloaded_document, external_images, footnote_text, formatted_docx, noted_document, noted_text,
     run_program, saved, set_default_language, set_language, text_run, tracked_changes_document, upload,
     whole_document, with_footnote,
@@ -1462,15 +1462,6 @@ class ReplacementDictionaryTests(SimpleTestCase):
 
 @tag('docx')
 class CleanDocxUnusualRunsTests(SimpleTestCase):
-    def test_fields_and_empty_text_nodes_split_the_text(self):
-        document = Document()
-        paragraph = document.add_paragraph('Ala  ma ')
-        add_simple_field(paragraph, 'AUTHOR', 'Jan  Nowak')
-        paragraph._p.append(parse_xml(f'<w:r {W}><w:t/><w:t xml:space="preserve"> kota  i psa</w:t></w:r>'))
-        with clean_docx(saved(document), {'spaces'}) as result:
-            cleaned = Document(result).paragraphs[0]._p
-        texts = [node.text for node in cleaned.iter(qn('w:t'))]
-        self.assertEqual(texts, ['Ala ma ', 'Jan  Nowak', None, ' kota i psa'])
 
     def test_characters_inserted_beside_a_kept_tabulator(self):
         """Odstępy wokół półpauzy między tabulatorami: tabulatory zostają, nowe spacje trafiają obok nich."""

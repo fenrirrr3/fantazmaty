@@ -136,9 +136,9 @@ def grouped_app_list(original):
         models.pop(key, None)
     details = [models.pop(key) for key in DETAIL_MODELS if key in models]
     result = []
-    for index, (key, name, members) in enumerate(GROUPS):
+    for key, name, members in GROUPS:
         entries = [models.pop(member) for member in members if member in models]
-        if entries or key == "history" and details:
+        if entries or (key == "history" and details):
             group = {
                 "name": name,
                 "app_label": key,

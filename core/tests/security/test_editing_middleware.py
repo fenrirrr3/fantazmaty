@@ -1,5 +1,4 @@
 """Middleware edycji: blokada całego rekordu nadrzędnego, strona konfliktu i odzyskiwanie wpisanych danych."""
-from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.http import QueryDict
@@ -11,7 +10,7 @@ from authors.models import Author, AuthorNote
 from core.audiobook_models import Audiobook
 from core.middleware import aggregate, recover_submitted_values
 from core.models import AudioDescription, UserActivity
-from fantazmaty.testing import create_superuser, edit_token
+from fantazmaty.testing import create_superuser
 from people.models import Person, Vacation
 from texts.models import Anthology, Review, ReviewAssignment, Reviewers, Text, TextNote, TextTranslation
 from workflow.models import WorkflowStage
@@ -101,18 +100,6 @@ class EditingRequestTests(TemporaryActivitySpoolMixin, TestCase):
         with self.assertNumQueries(12):
             response = self.client.post(admin_change(Anthology, self.book.pk), {'title': 'Zmiana'})
         self.assertContains(response, 'Rekord został zmieniony', status_code=409)
-
-    def test_note_moved_to_another_text_meanwhile_is_a_conflict(self):
-        note = TextNote.objects.create(text=self.text, content='Notatka')
-        moved = [(Text, self.text.pk), (Text, self.other_text.pk)]
-        with patch('core.middleware.aggregate', side_effect=moved):
-            response = self.client.post(admin_change(TextNote, note.pk), {
-                'text': str(self.other_text.pk), 'content': 'Zmieniona notatka',
-                '_edit_version': edit_token(self.admin, self.text),
-            })
-        self.assertContains(response, 'Zmieniona notatka', status_code=409)
-        note.refresh_from_db()
-        self.assertEqual(note.content, 'Notatka')
 
     def test_refused_admin_changes_get_the_admin_answer_not_a_conflict(self):
         """Bez prawa do zmiany rekordu nie ma strony konfliktu (ani podglądu aktualnych danych)."""

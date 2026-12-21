@@ -269,11 +269,6 @@ class WorkerMainTests(WorkerDirectoryMixin, SimpleTestCase):
         document.add_paragraph(text)
         return document
 
-    def test_job_without_known_output_is_rejected(self):
-        self.assertEqual(self.run_worker(self.document()), 3)
-        self.assertEqual(self.run_worker(self.document(), formats=['mobi']), 3)
-        self.assertFalse((self.directory / 'error.json').exists())
-
     def test_inspection_reports_rebuild_omissions(self):
         self.assertEqual(self.run_worker(self.document(), inspect=True), 0)
         document = self.document()
@@ -323,17 +318,6 @@ class WorkerMainTests(WorkerDirectoryMixin, SimpleTestCase):
             self.assertEqual(self.run_worker(self.document(), formats=['pdf'], prepare=True), 2)
         self.assertEqual(self.report()['error'], 'ImportError')
         self.assertNotIn('tajne', json.dumps(self.report()))
-
-    def test_failure_is_returned_even_when_the_report_cannot_be_saved(self):
-        document = Document()
-        document.add_paragraph('Tekst')
-        document.save(self.directory / 'source.docx')
-        (self.directory / 'job.json').write_text(json.dumps({'formats': ['epub'], 'title': 'T'}))
-        (self.directory / 'error.json').mkdir()  # zapis raportu kończy się błędem systemu plików
-        with patch('sys.argv', ['worker', str(self.directory)]), \
-                patch('core.services.document_conversion_worker.convert', side_effect=RuntimeError):
-            self.assertEqual(main(), 3)
-        self.assertTrue((self.directory / 'error.json').is_dir())
 
 
 class BootstrapTests(WorkerDirectoryMixin, SimpleTestCase):

@@ -373,10 +373,8 @@ REFUSED = {
     **{name: (MESSAGES[code], MESSAGES[code]) for name, code in FORMAT_ERRORS.items()},
     **{f'doctype_{kind}': (None, 'Nieobsługiwany dokument DOCX.')
        for kind in ('internal', 'external', 'expansion', 'styles')},
-    'package_backslash_target': (None, 'Dokument zawiera nieprawidłowe odwołanie do pliku.'),
     'package_backslash_entry': (None, 'Nieprawidłowa struktura dokumentu DOCX.'),
     'package_duplicate': (None, 'Dokument zawiera powielone elementy. Zapisz go ponownie w Wordzie.'),
-    'package_case_mismatch': (None, DAMAGED_MESSAGE),
     'package_missing_part': (None, DAMAGED_MESSAGE),
 }
 # Treść, której e-book i PDF nie mają (równania, wykresy, wstawki altChunk, odsyłacz donikąd) – z uwagą.

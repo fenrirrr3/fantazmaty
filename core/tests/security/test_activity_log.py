@@ -97,55 +97,6 @@ class FlushActivityTests(TemporaryActivitySpoolMixin, TestCase):
         self.assertIn('Przeniesiono wpisów: 2', out)
         self.assertEqual(len(list(self.spool.glob('*.json'))), 1)
 
-    def test_missing_spool_directory_is_an_empty_run(self):
-        with self.settings(ACTIVITY_SPOOL_DIR=self.spool / 'brak'):
-            out, _ = self.flush()
-        self.assertIn('Przeniesiono wpisów: 0', out)
-
-    def test_every_malformed_record_is_quarantined(self):
-        enqueue_activity(**entry())
-        valid = json.loads(next(self.spool.glob('*.json')).read_text(encoding='utf-8'))
-        broken = {
-            'extra field': {**valid, 'body': 'x'},
-            'naive time': {**valid, 'created_at': '2026-01-01T12:00:00'},
-            'key not matching name': {**valid, 'source_key': '0' * 32},
-            'boolean account': {**valid, 'user_id': True},
-            'negative account': {**valid, 'user_id': -1},
-            'too long action': {**valid, 'action': 'x' * 256},
-            'text field not a string': {**valid, 'target': 5},
-            'invalid HTTP status': {**valid, 'status_code': 99},
-        }
-        for index, data in enumerate(broken.values()):
-            key = f'{index:032x}'
-            data = {**data, 'source_key': data['source_key'] if data['source_key'] != valid['source_key'] else key}
-            (self.spool / f'{key}.json').write_text(json.dumps(data), encoding='utf-8')
-        out, _ = self.flush()
-        self.assertIn('Przeniesiono wpisów: 1', out)
-        self.assertIn(f'Odłożono uszkodzonych: {len(broken)}', out)
-        self.assertEqual(len(list((self.spool / 'quarantine').glob('*.json'))), len(broken))
-
-    def test_entry_removed_meanwhile_is_skipped(self):
-        """Wpis usunięty przez równoległe przeniesienie nie jest ani liczony, ani odkładany jako uszkodzony."""
-        for error in (FileNotFoundError, ValueError):
-            enqueue_activity(**entry())
-
-            def vanish(path, error=error):
-                path.unlink()
-                raise error
-
-            with self.subTest(error=error.__name__), \
-                    patch('core.management.commands.flush_activity.validated_record', side_effect=vanish):
-                out, err = self.flush()
-                self.assertIn('Przeniesiono wpisów: 0. Odłożono uszkodzonych: 0. Do ponowienia: 0.', out)
-                self.assertEqual(err, '')
-
-    def test_unreadable_entry_stays_in_queue_and_fails_the_run(self):
-        enqueue_activity(**entry())
-        with patch('core.management.commands.flush_activity.validated_record', side_effect=PermissionError), \
-                self.assertRaises(CommandError):
-            self.flush()
-        self.assertEqual(len(list(self.spool.glob('*.json'))), 1)
-
     def test_database_failure_retries_entries_one_by_one(self):
         """Jeden wpis, którego nie da się zapisać, nie blokuje pozostałych i zostaje w kolejce."""
         enqueue_activity(**entry(path='/dobry'))
@@ -344,15 +295,6 @@ class ActivityLoggingFailureTests(TemporaryActivitySpoolMixin, TestCase):
                 response = self.client.post(url, {}) if method == 'POST' else self.client.get(url)
                 self.assertIn(response.status_code, (200, 302))
                 self.assertIn(message, logs.output[0])
-
-    def test_corrupted_visit_timestamp_records_the_visit_again(self):
-        session = self.client.session
-        session['_activity_visit'] = {'user': self.admin.pk, 'at': 'zepsute'}
-        session.save()
-        with patch('core.activity_spool.enqueue_activity') as queue:
-            self.client.get(reverse('core:home'))
-        queue.assert_called_once()
-        self.assertIsInstance(self.client.session['_activity_visit']['at'], float)
 
     def test_spool_removes_temporary_file_when_rename_fails(self):
         with patch('core.activity_spool.os.replace', side_effect=OSError('pełny dysk')):

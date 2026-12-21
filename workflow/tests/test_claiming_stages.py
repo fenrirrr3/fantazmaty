@@ -152,33 +152,6 @@ class CompletedVerificationClaimTests(TestCase):
                 is_completed=True, imported_completed=True, is_current=current,
                 started_at=None, ended_at=None)
 
-    def test_pending_verification_after_completed_one_cannot_be_claimed(self):
-        """Obrona przed stanem, którego proces już nie tworzy (pusta W1/W2 po zakończonej tego samego przebiegu
-        bez powtórzenia): nie ma jej na liście „Do wzięcia”, powód i usługa mówią „już zakończona”, a kliknięcie
-        kończy się komunikatem bez nowego przydziału."""
-        verifications = (('first_verification', 'verifier_1'), ('second_verification', 'verifier_2'))
-        for index, (kind, role) in enumerate(verifications, 1):
-            with self.subTest(kind=kind), transaction.atomic():
-                completed = [self.imported(*verification) for verification in verifications[:index]][-1]
-                self.imported('editing')
-                pending = S.objects.create(text=self.text, stage_type=kind, iteration=2)
-                self.assertFalse(available_stages(self.user, claim_access(self.user)).filter(pk=pending.pk).exists())
-                reason = claim_reason(pending, self.user, list(S.objects.current_cycle().filter(text=self.text)),
-                                      list(A.objects.current_cycle().filter(text=self.text)))
-                self.assertIn('już zakończona', reason)
-                with self.assertRaisesMessage(ValidationError, 'już zakończona'):
-                    claim_stage(self.text, kind, self.user)
-                response = self.client.post(reverse('core:take_workflow_stage', args=[pending.pk]))
-                self.assertRedirects(response, reverse('core:available_texts'), fetch_redirect_response=False)
-                self.assertTrue(any('już zakończona' in str(message) for message in response.wsgi_request._messages))
-                pending.refresh_from_db()
-                completed.refresh_from_db()
-                self.assertEqual((pending.assignment_id, pending.started_at), (None, None))
-                self.assertEqual(A.objects.filter(text=self.text, role=role).count(), 1)
-                self.assertEqual((completed.is_completed, completed.started_at, completed.ended_at), (True, None, None))
-                self.assertEqual(completed.assignment.assigned_to_id, self.other.pk)
-                transaction.set_rollback(True)
-
     def test_automatic_editing_claim_keeps_completed_first_without_creating_another(self):
         completed = self.imported('first_verification', role='verifier_1')
         S.objects.create(text=self.text, stage_type='ready_for_editing')

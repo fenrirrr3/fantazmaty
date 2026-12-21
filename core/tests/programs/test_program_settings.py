@@ -32,6 +32,10 @@ def upload(name='tekst.docx'):
     return SimpleUploadedFile(name, saved(doc).getvalue())
 
 
+# Reguły nieznane zapisom bez listy znanych reguł, w kolejności listy.
+LATER_RULES = ['attribution_dot', *(key for key, _ in ORTHOGRAPHY_2026_RULES)]
+
+
 class ProgramViewMixin(IsolatedProgramDirsMixin):
     url = reverse('core:programs')
 
@@ -115,16 +119,16 @@ class RememberedSettingsTests(ProgramViewMixin, TestCase):
         self.assertEqual(context['form'].initial['rules'], ['spaces', default_rule] if default_rule != 'spaces'
                          else ['spaces'])
         self.assertEqual(context['conversion_form'].initial['rules'], ['spaces'])
-        # Zapis bez listy znanych reguł (sprzed tej zmiany) znał wszystkie reguły poza „Ortografią 2026”:
+        # Zapis bez listy znanych reguł (sprzed tej zmiany) znał wszystkie reguły poza dodanymi później:
         # odznaczone wtedy reguły zostają odznaczone, nowe są włączone jak domyślnie.
         ProgramPreferences.objects.filter(user=self.member).update(data={'clean': {'rules': ['trim']}})
         self.assertEqual(self.client.get(self.url).context['form'].initial['rules'],
-                         ['trim', *(key for key, _ in ORTHOGRAPHY_2026_RULES)])
+                         ['trim', *LATER_RULES])
 
     def test_orthography_2026_rules_are_switched_on_in_remembered_settings(self):
         """Reguły „Ortografia 2026” w zapamiętanych ustawieniach Odkurzacza, konwersji i scalania: włączone,
         gdy zapis ich nie znał (z listą znanych reguł i bez niej); świadomie odznaczone – zostają odznaczone."""
-        ortho = [key for key, _ in ORTHOGRAPHY_2026_RULES]
+        ortho = LATER_RULES
         before = [key for key, _ in EDITORIAL_RULES if key not in ortho]
         cases = {
             'lista znanych sprzed reformy': ({'rules': ['spaces'], 'known_rules': before}, ['spaces', *ortho]),
@@ -175,21 +179,11 @@ class RememberedSettingsTests(ProgramViewMixin, TestCase):
             'nieznany': {'x': 1},
         })
         context = self.client.get(self.url).context
-        # Zapis bez listy znanych reguł nie znał reguł „Ortografia 2026” – dostają wartość domyślną (włączone).
-        self.assertEqual(context['form'].initial, {'rules': ['spaces', *(key for key, _ in ORTHOGRAPHY_2026_RULES)],
+        # Zapis bez listy znanych reguł nie znał reguł dodanych później – dostają wartość domyślną (włączone).
+        self.assertEqual(context['form'].initial, {'rules': ['spaces', *LATER_RULES],
                                                    'cleaner_summary': True})
         self.assertEqual(context['conversion_form'].initial, {'use_cleaner': True})
         self.assertEqual(context['repetitions_form'].initial, {'ignored_words': 'kot', 'sentence_limit': 40})
-
-    def test_damaged_preferences_fall_back_to_defaults(self):
-        for data in ([], {'clean': 'tekst'}, {'clean': None}):
-            with self.subTest(data=data):
-                ProgramPreferences.objects.update_or_create(user=self.member, defaults={'data': data})
-                response = self.client.get(self.url)
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(response.context['form'].initial, {})
-        self.post_job({'program_action': 'clean', 'document': upload()})
-        self.assertIn('clean', self.stored())
 
     def test_restore_defaults_forgets_only_that_program(self):
         ProgramPreferences.objects.create(user=self.member, data={

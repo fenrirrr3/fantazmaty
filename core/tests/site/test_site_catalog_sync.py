@@ -1,11 +1,12 @@
 """Synchronizacja katalogu szukajki z CMS-em: plan bez zapisu i jego zastosowanie (nowe opowiadania, raport wpisów
 wycofanych i niepowiązanych), tylko antologie Gotowe spoza Ekstraktów, powieść jako jedna pozycja z danych powieści,
-dodanie antologii z CMS-u, odświeżenie zapisanych danych wpisów z CMS-u i ostrzeżenia zakładki (na danych na żywo)."""
-from django.test import TestCase
+dodanie antologii z CMS-u, odświeżenie zapisanych danych wpisów z CMS-u i ostrzeżenia zakładki (na danych na żywo);
+klucze porównania tytułów."""
+from django.test import SimpleTestCase, TestCase
 
 from authors.models import Author
-from core.site_catalog import (apply_add, apply_refresh, apply_update, candidate_anthologies, catalog_warnings, cms_texts,
-                               plan_add, plan_digest, plan_refresh, plan_update, refresh_digest, split_genres,
+from core.site_catalog import (anthology_key, apply_add, apply_refresh, apply_update, candidate_anthologies,
+                               catalog_warnings, cms_texts, fold, plan_add, plan_digest, plan_refresh, plan_update, refresh_digest, split_genres,
                                story_entry)
 from core.site_models import SiteCatalogAnthology, SiteCatalogStory
 from texts.models import Anthology, ForeignAuthor, NovelProfile, Text, TextTranslation
@@ -317,3 +318,17 @@ class CatalogWarningsTests(CatalogSyncDataMixin, TestCase):
             'unlinked_stories': ['Smocza antologia: Spoza CMS-u', 'Bez adresu: Pusty', 'Bez adresu: pusty'],
             'duplicates': ['Bez adresu: Pusty (2×)'],
         })
+
+
+class CatalogKeyTests(SimpleTestCase):
+    def test_keys_fold_quotes_case_diacritics_and_roman_numerals(self):
+        """Klucze porównania: cudzysłowy i apostrofy ujednolicone, bez wielkości liter i diakrytyków, pojedyncze
+        odstępy; rzymskie I–IV w kluczu antologii odpowiadają cyfrom."""
+        for value, expected in (('Granica Roche’a', "granica roche'a"), ('„Łódź”  Żółta', '"lodz" zolta'),
+                                ('  A   B ', 'a b'), ('', '')):
+            with self.subTest(value=value):
+                self.assertEqual(fold(value), expected)
+        for value, expected in (('Fantazmaty I', 'fantazmaty 1'), ('Fantazmaty IV', 'fantazmaty 4'),
+                                ('Fantazmaty 4', 'fantazmaty 4'), ('Ja, legenda', 'ja, legenda')):
+            with self.subTest(value=value):
+                self.assertEqual(anthology_key(value), expected)

@@ -315,11 +315,11 @@ class RepeatStagesTests(StatusAssignmentFixtures):
         run.refresh_from_db()
         self.assertIsNone(run.completed_at)
 
-    def test_cancel_needs_superuser_snapshot_and_queue_without_people(self):
+    def test_cancel_needs_superuser_snapshot_and_repeat_of_ready_text(self):
         run = self.change()
         for user, run_id, error, message in (
                 (self.member, run.pk, PermissionDenied, ''),
-                (self.admin, run.pk, ValidationError, 'rozpoczętą pracą lub rezerwacją'),
+                (self.admin, run.pk, ValidationError, 'tylko powtórzenie gotowego tekstu'),
                 (self.admin, WorkflowRepetition.objects.create(text=self.text).pk, ValidationError, 'Starsza kolejka'),
                 (self.admin, WorkflowRepetition.objects.create(text=self.text, completed_at=timezone.now()).pk,
                  ValidationError, 'już zamknięta')):

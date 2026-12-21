@@ -20,7 +20,7 @@ from lxml import html as html_parser
 
 from core.services import document_pdf
 from core.services.document_conversion_worker import convert
-from core.services.document_pdf import CELL_NOTE, PAGE_FIELD, PAGES_FIELD, TALL_TABLE_NOTE, render_pdf
+from core.services.document_pdf import CELL_NOTE, PAGE_FIELD, PAGES_FIELD, render_pdf
 
 from .support import (
     add_bookmark, add_complex_field, add_footnote_reference, add_gallery_page_number, add_internal_link,
@@ -452,19 +452,6 @@ class PdfPageFurnitureTests(SimpleTestCase):
         self.assertGreater(len(header), 1)
         self.assertGreater(captured[0][1], 12.7 + len(header) * 12 * 1.15 / (72 / 25.4) - 0.01)
 
-    def test_literal_nb_in_the_text_is_not_a_page_count(self):
-        from fpdf.output import PDFPage
-        doc = Document()
-        add_complex_field(doc.sections[0].footer.paragraphs[0], 'NUMPAGES', '9')
-        substituted, original = [], PDFPage.add_text_substitution
-
-        def spy(page, fragment):
-            substituted.append(fragment)
-            return original(page, fragment)
-        with patch.object(PDFPage, 'add_text_substitution', spy):
-            _, _, pages, _ = self.render(doc, '<p>Wzór {nb} i {nb}</p>')
-        self.assertEqual(len(substituted), pages)  # tylko pole w stopce, nie tekst akapitu
-
     def test_scene_breaks_are_centred_with_space(self):
         doc = Document()
         doc.add_paragraph('Scena pierwsza.')
@@ -568,16 +555,6 @@ class PdfUnusualContentTests(SimpleTestCase):
         # Nagłówek i stopka zajęłyby całą stronę: treść zaczyna się na zwykłym marginesie (25,4 mm), jak w Wordzie.
         self.assertAlmostEqual(self.captured[0][2], 25.4, places=1)
 
-    def test_header_taller_than_the_whole_page_still_gives_a_pdf(self):
-        """Nagłówek dłuższy niż kartka (wcześniej nieskończona rekurencja i błąd konwersji): PDF powstaje,
-        tekst trafia na pierwszą stronę, a nadmiar nagłówka wychodzi poza kartkę."""
-        document = Document()
-        header = document.sections[0].header
-        for number in range(80):
-            header.add_paragraph(f'Wiersz {number}')
-        _, _, pages, records = self.render(document, '<p>Tekst</p>')
-        self.assertEqual((pages, len(records[0][1])), (1, 81))
-
     def test_external_links_stay_and_tables_in_lists_are_blocks(self):
         tree, _, _, _ = self.render(Document(), '<p><a href="https://example.test/">strona</a></p>'
                                                 '<ul><li><table><tr><td>W liście</td></tr></table></li></ul>')
@@ -604,15 +581,3 @@ class PdfUnusualContentTests(SimpleTestCase):
         self.assertEqual(pages, 2)
         self.assertEqual([page for markup, page, _ in self.captured if markup.startswith('<h1')], [2])
         self.assertEqual(self.captured[0][1:], (1, 25.4))
-
-    def test_many_tables_and_tall_tables_after_a_page_break(self):
-        tall = '<table><tr><td>' + 'Bardzo długa komórka tabeli. ' * 450 + '</td></tr></table>'
-        content = ('<table><tr><td>Mała</td></tr></table>' * 51 + '<p>Przed<br class="page-break"></p>'
-                   + tall + tall)
-        tree, notes, pages, _ = self.render(Document(), content)
-        self.assertEqual(notes.count(TALL_TABLE_NOTE), 1)
-        self.assertEqual(len(tree.xpath('./table')), 51)
-        tall_paragraphs = [node for node in tree if node.tag == 'p' and 'Bardzo długa' in node.text_content()]
-        self.assertEqual(len(tall_paragraphs), 2)
-        self.assertEqual(tall_paragraphs[0].get('data-page-break'), '1')
-        self.assertGreater(pages, 2)

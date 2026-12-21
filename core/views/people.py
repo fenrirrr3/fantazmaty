@@ -80,12 +80,7 @@ def person_detail(request, person_id):
         .prefetch_related("roles"),
         pk=person_id,
     )
-    include_authors = can_view_author_data(request.user)
-
-    assignments, person_summary = _profile_assignments(
-        person,
-        include_authors=include_authors,
-    )
+    assignments, person_summary = _profile_assignments(person)
     hide_completed = request.GET.get('hide_completed') == '1'
     if hide_completed:
         assignments = [row for row in assignments if not (row.get('is_ready') or (
@@ -114,7 +109,7 @@ def person_detail(request, person_id):
             "archived_reviews": ReviewAssignment.objects.submitted().filter(review__in=Review.objects.accessible_to(request.user), review__status__in=("accepted", "rejected")).filter(
                 Q(historical_person=person) | (Q(user_id=person.user_id) if person.user_id else Q(pk__in=[]))
             ).select_related("review__anthology").order_by("review__anthology__title", "review__title", "position"),
-            "can_view_authors": include_authors,
+            "can_view_authors": can_view_author_data(request.user),
             "can_view_team_email": person.can_show_team_contact,
             "can_view_team_dropbox_email": person.can_show_team_contact and is_superuser(request.user),
             "leave_information": (

@@ -125,9 +125,8 @@ ROUTE_LEVELS = {
     'core:recruitment_mailbox': RECRUITMENT,
     **dict.fromkeys([
         'core:contact_suggestions', 'core:assign_audio_proofreader', 'core:post_layout_edit', 'core:recruitment_notified', 'core:novel_add', 'core:chapter_edit',
-        'core:vocabulary_merge', 'core:task_list', 'core:last_activity', 'core:extract_list', 'core:extract_add',
-        'core:extract_edit', 'core:recruitment_list', 'core:recruitment_detail', 'core:recruitment_add',
-        'core:recruitment_edit', 'core:editor_activity', 'core:update_review_status', 'core:update_review_file',
+        'core:vocabulary_merge', 'core:task_list', 'core:last_activity', 'core:extract_list',
+        'core:extract_edit', 'core:recruitment_list', 'core:recruitment_detail', 'core:editor_activity', 'core:update_review_status', 'core:update_review_file',
         'core:update_coordinator_note', 'core:withdraw_text', 'core:author_list', 'core:author_detail',
         'core:update_text_audiobook',
         'core:proofreader_activity', 'core:verifier_activity', 'core:reviewer_activity', 'core:workflow_inactivity',

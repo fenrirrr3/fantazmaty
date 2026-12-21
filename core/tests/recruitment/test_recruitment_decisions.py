@@ -231,21 +231,13 @@ class RecruitmentNotifiedTests(RecruitmentTeamMixin, TestCase):
                                                  unofficial_notes='Prywatne')
         self.url = reverse('core:recruitment_notified', args=[self.record.pk])
 
-    def test_notified_permission_cannot_be_bypassed_by_post_or_edit_form(self):
+    def test_notified_permission_cannot_be_bypassed_by_post(self):
         record = Recruitment.objects.create(first_name='Jan', last_name='Kandydat', email='candidate@example.test',
                                             mail_roles=['editors'])
         url = reverse('core:recruitment_notified', args=[record.pk])
         self.client.force_login(self.coordinator)
         self.assertNotContains(self.client.get(reverse('core:recruitment_list')), 'data-recruitment-notified')
         self.assertEqual(self.client.post(url, {'notified': 'yes', 'version': notified_token(self.coordinator, record)}).status_code, 403)
-        record.refresh_from_db()
-        self.assertFalse(record.notified)
-        edit_url = reverse('core:recruitment_edit', args=[record.pk])
-        form = self.client.get(edit_url).context['form']
-        data = {name: form[name].value() or '' for name in form.fields}
-        data.update(notified='on', version=record.updated_at.isoformat())
-        response = self.client.post(edit_url, data)
-        self.assertEqual(response.status_code, 302, response.context['form'].errors if response.status_code == 400 else '')
         record.refresh_from_db()
         self.assertFalse(record.notified)
         for user in (self.recruiter, self.admin):
@@ -298,13 +290,6 @@ class RecruitmentNotifiedTests(RecruitmentTeamMixin, TestCase):
         self.assertEqual(doc.xpath('string(//*[@data-recruitment-notified-at])'), f'({expected})')
         response = self.client.post(self.url, {'notified': 'no', 'version': response.json()['version']})
         self.assertEqual(response.json()['notified_at'], '')
-
-    def test_save_with_empty_update_fields_writes_nothing(self):
-        """Pusty update_fields kończy zapis bez zmian (także bez przeliczania daty powiadomienia)."""
-        self.record.notes = 'niezapisane'
-        self.record.save(update_fields=[])
-        self.record.refresh_from_db()
-        self.assertEqual(self.record.notes, 'Nie zmieniaj')
 
     def test_permissions_csrf_and_post_only(self):
         self.client.force_login(self.recruiter)

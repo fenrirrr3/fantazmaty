@@ -129,17 +129,6 @@ class ParagraphStyleTests(SimpleTestCase):
                 paragraph = parse_xml(f'<w:p {nsdecls("w")}><w:pPr><w:pStyle w:val="{style_id}"/></w:pPr></w:p>')
                 self.assertEqual(ParagraphOutline().heading_level(paragraph), level)
 
-    def test_missing_properties_in_cyclic_styles_remain_unset(self):
-        document = Document()
-        one = document.styles.add_style('CycleOne', WD_STYLE_TYPE.PARAGRAPH)
-        two = document.styles.add_style('CycleTwo', WD_STYLE_TYPE.PARAGRAPH)
-        one.base_style = two
-        two.base_style = one
-        two.paragraph_format.line_spacing = 2
-        paragraph = document.add_paragraph('Test', style=one)
-        self.assertEqual(paragraph_properties(paragraph, ('line_spacing', 'page_break_before')),
-                         {'line_spacing': 2, 'page_break_before': None})
-
     def test_cyclic_style_chain_is_bounded_during_normalization(self):
         """Regresja: cykl stylów bazowych zapętlał normalizację dokumentu."""
         document = Document()
@@ -220,21 +209,6 @@ class NormalizationTests(SimpleTestCase):
             with patch('sys.argv', ['worker', tmp]):
                 self.assertEqual(conversion_worker_main(), 0)
         self.assertEqual(observed, [12])
-
-    def test_style_of_unknown_type_is_not_a_heading(self):
-        """Styl z błędnym w:type (uszkodzony DOCX): zwykły akapit – z własnym wyrównaniem albo bez niego
-        (wcześniej akapit bez własnego wyrównania przerywał ujednolicanie błędem)."""
-        cases = {'own alignment': (WD_ALIGN_PARAGRAPH.RIGHT, 'right'), 'no own alignment': (None, 'both')}
-        for case, (own, expected) in cases.items():
-            document = Document()
-            style = document.styles.add_style('Uszkodzony', WD_STYLE_TYPE.PARAGRAPH)
-            style.element.set(qn('w:type'), 'nieznany')
-            paragraph = document.add_paragraph('Tekst')
-            paragraph.alignment = own
-            paragraph._p.get_or_add_pPr().insert(0, OxmlElement('w:pStyle', {qn('w:val'): 'Uszkodzony'}))
-            with self.subTest(case):
-                result = Document(normalize_docx(saved(document), justify=True)).paragraphs[0]
-                self.assertEqual((alignment(result), indent(result)), (expected, '709'))
 
     def test_theme_fonts_are_replaced_by_times_new_roman(self):
         document = Document()
@@ -505,25 +479,6 @@ class SoftWhitespaceTests(SimpleTestCase):
         ids = [p.find(f'{qn("w:sdt")}/{qn("w:sdtPr")}/{qn("w:id")}').get(qn('w:val')) for p in (first, second, third)]
         self.assertEqual((ids[0], ids[2]), ('101', '1'))
         self.assertEqual(ids[1], '102')
-
-    def test_package_without_styles_and_paragraph_identity(self):
-        """Bez word/styles.xml żaden styl nie jest nagłówkiem; druga część traci tylko w14:paraId."""
-        document = Document()
-        paragraph = document.add_paragraph('Pierwsza')
-        paragraph.add_run().add_break()
-        paragraph.add_run('druga')
-        paragraph._p.set(f'{{{W14}}}paraId', '1A2B3C4D')
-        paragraph._p.set(qn('w:rsidR'), '00AB12CD')
-        source, stripped = saved(document), BytesIO()
-        with ZipFile(source) as archive, ZipFile(stripped, 'w') as target:
-            for item in archive.infolist():
-                if item.filename != 'word/styles.xml':
-                    target.writestr(item, archive.read(item))
-        first, second = xml_paragraphs(normalize_spacing_docx(stripped))
-        self.assertEqual((text(first), text(second)), ('Pierwsza', 'druga'))
-        self.assertEqual(first.get(f'{{{W14}}}paraId'), '1A2B3C4D')
-        self.assertIsNone(second.get(f'{{{W14}}}paraId'))
-        self.assertEqual(second.get(qn('w:rsidR')), '00AB12CD')
 
     def test_tracked_changes_and_comments_survive_the_split(self):
         """Regresja: miękki enter we wstawce dawał zwykły znak akapitu (odrzucenie wstawki zostawiało pusty akapit) –

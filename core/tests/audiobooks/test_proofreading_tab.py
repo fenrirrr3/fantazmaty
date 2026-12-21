@@ -360,13 +360,13 @@ class CorrectionHistoryTests(TestCase):
 
     def test_text_assignments_remain_and_missing_history_is_not_invented(self):
         WorkflowRoleAssignment.objects.create(text=self.text, role='editor', assigned_to=self.new)
-        rows, _ = profile_assignments(self.new.person_profile, include_authors=True)
+        rows, _ = profile_assignments(self.new.person_profile)
         self.assertEqual({row['kind'] for row in rows}, {'Tekst', 'Audiobook'})
         audio = next(row for row in rows if row['kind'] == 'Audiobook')
         self.assertIsNone(audio['latest_stage']['ended_at'])
         unrelated = Text.objects.create(title='Samo przypisanie przed korektą', anthology=self.book, length=1)
         Audiobook.objects.create(text=unrelated, status='recording', proofreader=self.old)
-        rows, _ = profile_assignments(self.old.person_profile, include_authors=True)
+        rows, _ = profile_assignments(self.old.person_profile)
         self.assertEqual([row['text']['pk'] for row in rows], [self.text.pk])
 
     def test_correction_without_performer_and_abandoned_one_are_labelled_but_credited_to_nobody(self):
@@ -388,7 +388,7 @@ class CorrectionHistoryTests(TestCase):
         self.audio.active_stage = active
         self.audio.save()
         for user, expected in [(self.old, {self.first.pk}), (self.new, {self.second.pk, active.pk})]:
-            rows, _ = profile_assignments(user.person_profile, include_authors=True)
+            rows, _ = profile_assignments(user.person_profile)
             self.assertEqual({r['latest_stage']['pk'] for r in rows}, expected)
         self.client.force_login(self.admin)
         page = self.client.get(self.queue, {'hide_completed': '0'})

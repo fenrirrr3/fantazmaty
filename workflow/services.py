@@ -586,10 +586,6 @@ def _assign_role(text, role, user):
     return assignment
 
 
-
-
-
-
 @_locked_text_operation
 def claim_ready_for_editing(text, user, started_at=None):
     _ensure_actor(user)

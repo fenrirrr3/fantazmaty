@@ -105,7 +105,7 @@ def job_options(action, form, user=None):
                        cleaner_rules=data['rules'], remove_soft_whitespace=data['remove_soft_whitespace'],
                        track_changes=data['track_changes'], cleaner_summary=data['cleaner_summary'],
                        keep_page_format=rebuild and data['keep_page_format'], dialog_lists=data['dialog_lists'],
-                       replacements=ReplacementEntry.active_replacements())
+                       punctuation_notes=True, replacements=ReplacementEntry.active_replacements())
         if action == 'merge':
             options['use_template'] = data['use_template']
         else:
@@ -115,7 +115,8 @@ def job_options(action, form, user=None):
                        remove_soft_whitespace=data['use_cleaner'] and data['remove_soft_whitespace'],
                        dialog_lists=data['dialog_lists'])
         if data['use_cleaner']:
-            options.update(cleaner_rules=data['rules'], replacements=ReplacementEntry.active_replacements())
+            options.update(cleaner_rules=data['rules'], punctuation_notes=True,
+                           replacements=ReplacementEntry.active_replacements())
     elif action == 'split':
         options = {}
     else:

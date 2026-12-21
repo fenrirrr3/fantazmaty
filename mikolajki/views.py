@@ -80,8 +80,8 @@ def secret_santa(request):
             else:
                 messages.success(request, _sent_message(form.cleaned_data['email']))
                 return redirect('mikolajki:secret_santa')
-    return _page(request, 'signup', {'edition': edition, 'form': form, 'open': edition.signups_open(),
-                                     'code_form': CodeForm()}, status=400 if form.errors else 200)
+    return _page(request, 'signup', {'edition': edition, 'form': form, 'open': edition.signups_open()},
+                 status=400 if form.errors else 200)
 
 
 def _sent_message(email):

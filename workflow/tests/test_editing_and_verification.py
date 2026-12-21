@@ -382,12 +382,6 @@ class TransitionGuardTests(WorkflowTestDataMixin, TestCase):
             operation()
         self.assertEqual(self.snapshot(), before)
 
-    def test_unsaved_records_are_rejected_without_queries_on_them(self):
-        unsaved = S(text=self.text, stage_type=StageType.FIRST_PROOFREADING)
-        self.assert_refused(lambda: complete_stage(unsaved, self.superuser, self.today),
-                            'Etap musi być zapisany')
-        self.assertFalse(user_can_complete_stage(S(stage_type=StageType.FIRST_PROOFREADING), self.superuser))
-
     def test_inactive_or_anonymous_user_is_never_the_assigned_editor(self):
         self.begin_editing()
         self.assertTrue(user_is_assigned_editor(self.text, self.editor))

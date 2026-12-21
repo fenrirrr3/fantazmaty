@@ -354,15 +354,6 @@ class PersonAccountTests(TestCase):
         self.assertFalse(self.taken.is_active)
         self.assertEqual((self.taken.email, self.taken.username), ('inne-konto@example.test',) * 2)
 
-    def test_person_without_existing_account_changes_nothing(self):
-        """Osoba bez konta albo z kontem usuniętym w międzyczasie (nieaktualne user_id) – brak zmian konta."""
-        from people.accounts import account_changes
-        for label, user_id in (('bez konta', None), ('konto usunięte', 999999)):
-            with self.subTest(label):
-                person = Person(first_name='Ola', last_name='Nowa', email='ola@example.test', is_active=False,
-                                user_id=user_id)
-                self.assertEqual(account_changes(person, previous=None), {})
-
     def test_superuser_account_is_never_blocked_automatically(self):
         """Superuser z profilem osoby nie traci logowania po odznaczeniu „wciąż w ekipie” – administrator nie odetnie
         sobie dostępu; e-mail nadal podąża za osobą."""

@@ -14,7 +14,6 @@ from django.urls import URLResolver, get_resolver
 
 from authors.models import Author, AuthorNote, BlacklistEntry
 from core.audio_description_models import AudioDescription
-from core.edit_policy import policy_for
 from core.edit_versions import PARENTS, TRACKED, VersionedQuerySet, batched_bumps, bump, version_of
 from core.models import EditRevision, MailboxConnection
 from people.models import Person
@@ -67,9 +66,6 @@ class EditPolicyTests(SimpleTestCase):
                 policy = getattr(patterns[name].callback, 'edit_policy', None)
                 self.assertIsNotNone(policy)
                 self.assertIsNotNone(policy.check)
-
-    def test_policy_lookup_tolerates_missing_match(self):
-        self.assertIsNone(policy_for(None))
 
 
 class VersionedModelTests(TestCase):

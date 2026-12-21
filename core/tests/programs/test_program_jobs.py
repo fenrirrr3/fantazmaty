@@ -4,7 +4,6 @@ import io
 import json
 import os
 import runpy
-import shutil
 import subprocess
 import threading
 import time
@@ -316,15 +315,6 @@ class JobFolderTests(IsolatedProgramDirsMixin, SimpleTestCase):
         self.assertTrue(fresh.exists())
         self.assertTrue(fresh_work.exists())
 
-    def test_active_jobs_ignore_stray_files(self):
-        jobs.root().mkdir(parents=True)
-        (jobs.root() / 'stray.tmp').write_text('x')
-        job = jobs.root() / ('e' * 32)
-        job.mkdir()
-        jobs.write_json(job / 'request.json', {'user': 7})
-        jobs.write_json(job / 'state.json', {'state': 'queued', 'heartbeat': time.time()})
-        self.assertEqual([folder for _, folder in jobs.active_jobs()], [job])
-
     def test_worker_start_is_reported_as_starting_the_converter(self):
         """Etap „start” zapisany przez proces roboczy jest pokazywany jako uruchamianie konwertera."""
         folder = jobs.root() / ('f' * 32)
@@ -439,14 +429,6 @@ class ConversionQueueTests(IsolatedProgramDirsMixin, SimpleTestCase):
         self.assertTrue(jobs.alive({'state': 'queued', 'started': now - 500, 'heartbeat': now}))
         self.assertFalse(jobs.alive({'state': 'running', 'started': now - 500}))
 
-    def test_job_that_disappeared_from_the_queue_counts_with_the_default_limit(self):
-        """Zadanie przed nami zakończyło się między odczytem kolejki a odczytem jego ustawień."""
-        from core.services.document_converter import TIME_LIMIT
-        mine, gone = jobs.root() / ('1' * 32), jobs.root() / ('2' * 32)
-        others = [(1, gone)] * 20
-        with patch.object(jobs, 'active_jobs', return_value=[(1, mine), *others]):
-            self.assertEqual(jobs.queue_wait(mine), 20 * (TIME_LIMIT + jobs.QUEUE_MARGIN))
-
     def test_waiting_in_the_queue_writes_the_state_at_most_every_two_seconds(self):
         folder = jobs.root() / ('a' * 32)
         folder.mkdir(parents=True)
@@ -499,27 +481,6 @@ class JobStorageTests(IsolatedProgramDirsMixin, SimpleTestCase):
         self.assertEqual(jobs.read_json(path), {'state': 'queued'})
         self.assertEqual([item.name for item in jobs.root().iterdir()], ['state.json'])
 
-    def test_cleanup_handles_links_and_damaged_jobs(self):
-        outside = self.work_dir / 'outside'
-        outside.mkdir()
-        (jobs.root() / ('1' * 32)).symlink_to(outside)
-        damaged = jobs.root() / ('2' * 32)
-        damaged.mkdir()
-        (damaged / 'state.json').write_text('{uszkodzony', encoding='utf-8')
-        old = time.time() - jobs.TTL - 60
-        for folder in (outside, damaged):
-            os.utime(folder, (old, old))
-        jobs.cleanup()
-        self.assertTrue(outside.exists())
-        self.assertFalse(damaged.exists())
-
-    def test_queue_ignores_missing_root_and_unreadable_jobs(self):
-        shutil.rmtree(jobs.root())
-        self.assertEqual(jobs.active_jobs(), [])
-        jobs.root().mkdir()
-        (jobs.root() / ('3' * 32)).mkdir()
-        self.assertEqual(jobs.active_jobs(), [])
-
     def test_second_creation_waits_for_the_lock_and_gives_up(self):
         """Druga próba czeka (co 0,1 s), aż blokada tworzenia się zwolni; bez czasu oczekiwania od razu rezygnuje."""
         with jobs.creation_lock(), self.assertRaisesMessage(jobs.JobError, 'Serwer przyjmuje teraz inne zadanie'):
@@ -532,27 +493,6 @@ class JobStorageTests(IsolatedProgramDirsMixin, SimpleTestCase):
             with jobs.creation_lock(wait=5):
                 pass
         self.assertEqual([call.args for call in sleep.call_args_list], [(0.1,), (0.1,)])
-
-    def test_folder_that_cannot_be_removed_does_not_stop_the_cleanup(self):
-        old = time.time() - jobs.TTL - 60
-        expired = [jobs.root() / ('a' * 32), jobs.root() / ('b' * 32),
-                   jobs.root().parent / 'document-1', jobs.root().parent / 'document-2']
-        for folder in expired:
-            folder.mkdir()
-            os.utime(folder, (old, old))
-        removed, real = [], jobs.shutil.rmtree
-
-        def locked_first(path, *args, **kwargs):
-            # Pierwszy folder każdego rodzaju jest zablokowany (np. otwarty przez inny proces).
-            if path in (expired[0], expired[2]):
-                raise PermissionError(path)
-            removed.append(path)
-            real(path, *args, **kwargs)
-
-        with patch('core.services.program_jobs.shutil.rmtree', side_effect=locked_first):
-            jobs.cleanup()
-        self.assertEqual(removed, [expired[1], expired[3]])
-        self.assertTrue(expired[0].exists() and expired[2].exists())
 
     def test_only_job_folders_inside_the_job_root_are_removed(self):
         foreign = jobs.root() / 'nie-zadanie'

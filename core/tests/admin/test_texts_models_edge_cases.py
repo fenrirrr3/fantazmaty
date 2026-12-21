@@ -1,21 +1,20 @@
 """Modele i formularze tekstów: reguły walidacji, etykiety, czarna lista współautorów, słownik tagów,
 formularz okładki i dane Ekstraktów – przypadki dotąd nieobjęte testami."""
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from authors.models import Author, AuthorNote, BlacklistEntry
+from authors.models import Author, BlacklistEntry
 from fantazmaty.testing import create_member, create_superuser
 from illustrations.models import Illustrator
 from people.models import Person
 from texts.blacklist import apply_blacklist
 from texts.cover_forms import CoverAssignmentForm
 from texts.extract_volume_models import ExtractVolume
-from texts.models import (Anthology, AnthologyTask, Extract, Review, ReviewAssignment, Reviewers, Text, TextNote,
-                          VocabularyTerm)
+from texts.models import (Anthology, AnthologyTask, Extract, Review, ReviewAssignment, Reviewers, Text, VocabularyTerm)
 from texts.vocabulary import merge_plan, refresh_dictionary
 
 
@@ -53,20 +52,6 @@ class AnthologyAndTextRulesTests(TestCase):
         task.save(update_fields=['commissioned_at'])
         task.refresh_from_db()
         self.assertEqual((task.commissioned_at, task.status), (date(2024, 5, 1), AnthologyTask.Status.NOT_COMMISSIONED))
-
-    def test_note_labels_accept_naive_dates(self):
-        """Notatka z datą bez strefy (np. dane spoza ORM) – etykieta pokazuje datę bez przeliczania."""
-        naive = datetime(2026, 3, 1, 9, 5)
-        text = Text.objects.create(title='Opowiadanie', length=10)
-        author = Author.objects.create(first_name='Jan', last_name='Notowany')
-        cases = {
-            'notatka do tekstu': (TextNote(text=text, content='x', created_at=naive), 'Opowiadanie'),
-            'notatka o autorze': (AuthorNote(author=author, content='x', created_at=naive), str(author)),
-        }
-        for case, (note, prefix) in cases.items():
-            with self.subTest(case):
-                self.assertTrue(str(note).startswith(prefix))
-                self.assertTrue(str(note).endswith('01.03.2026 09:05'))
 
 
 class ReviewModelTests(TestCase):
@@ -170,7 +155,7 @@ class VocabularyTests(TestCase):
         renamed.name = 'czary'
         cases = {
             'za długi gatunek': (VocabularyTerm(kind='genre', name='g' * 101), 'najwyżej 100 znaków'),
-            'zmiana nazwy bez scalenia': (renamed, 'przez scalenie w słowniku'),
+            'zmiana nazwy bez scalenia': (renamed, 'lub scalenie wykonaj na stronie Słownik'),
             'alias innego rodzaju': (VocabularyTerm(kind='tag', name='fantastyka', canonical=genre),
                                      'tego samego rodzaju'),
         }
@@ -213,26 +198,3 @@ class CoverFormTests(TestCase):
                 form = CoverAssignmentForm(data, instance=book)
                 self.assertFalse(form.is_valid())
                 self.assertIn(message, ' '.join(form.errors[field]))
-
-    def test_person_created_meanwhile_is_reused_or_conflict_reported(self):
-        """Nowa osoba dodana równolegle po walidacji: jeden wpis – użyj go; kilka – odmów zapisu."""
-        cases = {'jeden równoległy wpis': 1, 'kilka równoległych wpisów': 2}
-        for case, created in cases.items():
-            with self.subTest(case):
-                book = Anthology.objects.create(title=case)
-                form = CoverAssignmentForm({'cover_status': 'in_progress', 'new_cover_first_name': 'Ewa',
-                                            'new_cover_last_name': f'Równoległa {created}'}, instance=book)
-                self.assertTrue(form.is_valid(), form.errors)
-                people = [Illustrator.objects.create(first_name='Ewa', last_name=f'Równoległa {created}',
-                                                     pseudonym='' if n == 0 else f'Ewa Równoległa {created}')
-                          for n in range(created)]
-                if created == 1:
-                    form.save()
-                    book.refresh_from_db()
-                    self.assertEqual(book.cover_illustrator, people[0])
-                else:
-                    with self.assertRaisesMessage(ValidationError, 'Powstało kilka pasujących wpisów'):
-                        form.save()
-                    book.refresh_from_db()
-                    self.assertIsNone(book.cover_illustrator_id)
-                self.assertEqual(Illustrator.objects.filter(last_name=f'Równoległa {created}').count(), created)

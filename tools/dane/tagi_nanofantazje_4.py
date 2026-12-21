@@ -1,7 +1,7 @@
 """Tagi i gatunki opowiadań antologii „nanoFantazje 4.0” – jednorazowy zapis do bazy CMS-u.
 
 Gatunki: z listy „Informacje o opowiadaniach” na końcu publikacji. Tagi: przygotowane na podstawie treści
-opowiadań, bez content warningów.
+opowiadań, a po nich content warningi z tej samej listy.
 
 Uruchomienie na serwerze (z katalogu projektu, w środowisku fantazmaty-venv):
     python tools/dane/tagi_nanofantazje_4.py            – podgląd zmian, nic nie zapisuje
@@ -76,6 +76,27 @@ STORIES = {
         'implanty, przyjaźń, gangi, hybrydy, regeneracja, megamiasto, zdrada, czarny humor'),
 }
 
+# Content warningi z końca publikacji – dopisywane na końcu tagów.
+CONTENT_WARNINGS = {
+    'Chowaniec': 'śmierć zwierzęcia, wykluczenie i ostracyzm społeczny, agresja tłumu, przemoc',
+    'Bajka dla Yuari': 'śmierć dziecka, przemoc, ciężka choroba, porzucenie i zaniedbanie rodziny',
+    'Danse macabre': 'morderstwo, rozkład zwłok, motywy funeralne, alkoholizm',
+    'Dzieci Jutra': 'handel dziećmi, deformacje i mutacje genetyczne ciał, przymusowe eksperymenty, kanibalizm',
+    'Symulacja wstępna': 'kryzys tożsamości, uwięzienie, przymusowa modyfikacja oprogramowania i umysłu',
+    'Eyoale': 'drastyczna przemoc, brutalność, zdrada, opętanie, więzienie i tortury',
+    'Bajki przyszłości: Dzieci Smuna': 'katastrofa, wypadki, lęk przed uwięzieniem',
+    'Piąty jeździec': 'plagi i śmiertelne choroby, wojna, przemoc wobec zwierząt, zaburzenia odżywiania, samotność i obłęd społeczny w sieci',
+    'I szli całą noc': 'katastrofa klimatyczna, śmierć dziecka i bliskich, samobójstwo',
+    'Zawsze tak było i tak już pozostanie': 'choroba psychiczna, samotność, alienacja społeczna, przemoc',
+    'Miasto Ptaków': 'samobójstwo, przemoc domowa, eutanazja, depresja i trauma, uzależnienie od alkoholu',
+    'Same dobre rzeczy': 'skrajny głód, kanibalizm, śmierć bliskich, choroba',
+    'Ludożerca': 'horror cielesny, morderstwo, prostytucja',
+    'Najsłodsza': 'samobójstwo i samookaleczenie, przemoc i brutalna zemsta, kanibalizm, uwięzienie, gwałt',
+    'Strażnicy wybrzeża': 'klęska żywiołowa, lęk i panika tłumu',
+    'Better Life': 'przymusowe wymazanie pamięci, ucieczka od rzeczywistości, upadek cywilizacji',
+    'Żabie udka': 'drastyczna przemoc i tortury, brutalne okaleczenie, porwanie i uwięzienie, morderstwo, narkomania i bezdomność',
+}
+
 QUOTES = str.maketrans({'’': "'", '‘': "'", '„': '"', '”': '"', '“': '"', '–': '-', '—': '-'})
 
 
@@ -96,6 +117,7 @@ def main(save):
         texts = {key(text.title): text for text in Text.objects.select_for_update().filter(anthology=anthology)}
         missing, changed = [], 0
         for title, (genre, tags) in STORIES.items():
+            tags = f'{tags}, {CONTENT_WARNINGS[title]}'
             text = texts.pop(key(title), None)
             if text is None:
                 missing.append(title)

@@ -464,6 +464,8 @@ def main():
             # Podsumowanie zmian Odkurzacza: {reguła: liczba zmian}, zapisywane w summary.json.
             summary = {} if config.get("cleaner_summary") else None
             dialogs = {}
+            # Uwagi o interpunkcji do sprawdzenia: tylko programy na stronie (nie paczki zgłoszeń ze skrzynki).
+            punctuation = [] if config.get("punctuation_notes") else None
             with (
                 source.open("rb") as document,
                 prepare_docx(
@@ -481,13 +483,16 @@ def main():
                     keep_page_format=keep_page_format,
                     dialog_lists=bool(config.get("dialog_lists", False)),
                     dialog_report=dialogs,
+                    notes=punctuation,
                 ) as prepared,
             ):
                 payload = prepared.read()
             source.write_bytes(payload)
-            if dialogs.get("dialogs"):
-                # Uwaga na stronie zadania; konwersja (convert) dopisuje do niej swoje uwagi.
-                (directory / "warnings.json").write_text(json.dumps([dialog_lists_note(dialogs)]), encoding="utf-8")
+            notes = [dialog_lists_note(dialogs)] if dialogs.get("dialogs") else []
+            notes += punctuation or []
+            if notes:
+                # Uwagi na stronie zadania; konwersja (convert) dopisuje do nich swoje uwagi.
+                (directory / "warnings.json").write_text(json.dumps(notes), encoding="utf-8")
             if summary is not None:
                 if isinstance(summary.get("replacements"), list):
                     # Lista zamian słownikowych (co na co) – najczęstsze pozycje, plik ma limit wielkości.
@@ -522,6 +527,7 @@ def main():
             "Pillow",
             "spacy",
             "pl_core_news_sm",
+            "morfeusz2",
         ):
             try:
                 versions[package] = version(package)

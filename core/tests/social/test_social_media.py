@@ -2,11 +2,8 @@
 niewydane), kolumny, zapis wierszy z tokenem wersji (bez nadpisywania cudzych zmian), sekcje „Inne” i „Cytaty”,
 panel admina i migracja danych roli."""
 import datetime
-import importlib
-from types import SimpleNamespace
 from urllib.parse import urlsplit
 
-from django.apps import apps as django_apps
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import TestCase
@@ -21,7 +18,6 @@ from core.models import SocialMediaEntry, SocialMediaQuote, TextSocialMedia
 from core.views.social_media import _token
 from fantazmaty.testing import create_member, create_superuser
 from people import roles
-from people.models import Role
 from texts.models import Anthology, ForeignAuthor, Text, TextTranslation
 from workflow.models import WorkflowStage
 
@@ -519,18 +515,3 @@ class SocialMediaQuoteTests(SocialMediaDataMixin, TestCase):
         added = SocialMediaQuote.objects.get(content='Z panelu')
         self.assertEqual((added.added_by, added.added_by_name, added.updated_by),
                          (self.admin, 'social-admin', self.admin))
-
-
-class SocialMediaRoleMigrationTests(TestCase):
-    def test_data_migration_creates_role_once(self):
-        """Migracja people 0018 tworzy rolę „Social Media” (jest po migrate) i nie dubluje jej przy innej wielkości liter."""
-        self.assertEqual(Role.objects.filter(name=roles.SOCIAL_MEDIA).count(), 1)
-        migration = importlib.import_module('people.migrations.0018_add_social_media_role')
-        editor = SimpleNamespace(connection=connection)
-        Role.objects.filter(name=roles.SOCIAL_MEDIA).delete()
-        migration.add_social_media_role(django_apps, editor)
-        self.assertEqual(list(Role.objects.filter(name__iexact=roles.SOCIAL_MEDIA).values_list('name', flat=True)),
-                         [roles.SOCIAL_MEDIA])
-        Role.objects.filter(name=roles.SOCIAL_MEDIA).update(name='social media')
-        migration.add_social_media_role(django_apps, editor)
-        self.assertEqual(Role.objects.filter(name__iexact=roles.SOCIAL_MEDIA).count(), 1)

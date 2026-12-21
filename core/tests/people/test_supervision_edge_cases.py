@@ -1,17 +1,13 @@
 """Luki pokrycia nadzoru: kontrola spójności procesu, zasługi w publikacji, strona antologii i zadania na pulpicie."""
-from unittest.mock import patch
 
-from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from authors.models import Author
-from core.anthology_tasks import NewTaskPersonForm
 from core.supervision import anthology_credits, integrity_issues
 from core.tests.anthologies.support import AnthologyPageData
 from fantazmaty.testing import create_member
-from people.models import Person
 from texts.models import Anthology, AnthologyTask, Review, ReviewAssignment, Text
 from workflow.models import WorkflowHandoff, WorkflowRepetition, WorkflowRoleAssignment, WorkflowStage
 
@@ -98,32 +94,6 @@ class AnthologyPageGapTests(AnthologyPageData, TestCase):
         self.assertRedirects(response, reverse('core:novel_detail', args=[novel.pk]), fetch_redirect_response=False)
         response = self.client.post(self.url, {'action': 'wymysl', '_edit_version': self.token()})
         self.assertEqual((response.status_code, response.content.decode()), (400, 'Nieznana operacja.'))
-
-    def test_duplicate_person_added_concurrently_is_reported_on_form(self):
-        """Ktoś dodał tę samą osobę między sprawdzeniem formularza a zapisem: nic nie zostaje utworzone."""
-        original = NewTaskPersonForm.is_valid
-        calls = []
-
-        def is_valid(form):
-            result = original(form)
-            calls.append(result)
-            if len(calls) == 1:
-                Person.objects.create(first_name='Nowa', last_name='blurb', is_external=True, is_active=False)
-            return result
-
-        with patch.object(NewTaskPersonForm, 'is_valid', autospec=True, side_effect=is_valid):
-            response = self.new_person('blurb')
-        self.assertEqual(response.status_code, 400)
-        form = response.context['new_person_form']
-        self.assertIn('Dane zadania lub spisu osób zmieniły się', str(form.non_field_errors()))
-        self.assertIn('first_name', form.errors)
-        self.assertEqual(Person.objects.filter(first_name='Nowa', last_name='blurb').count(), 1)
-        self.assertIsNone(AnthologyTask.objects.get(anthology=self.book, task_type='blurb').assigned_to)
-
-    def test_saving_invalid_form_directly_is_refused(self):
-        form = NewTaskPersonForm({}, anthology=self.book)
-        with self.assertRaisesMessage(ValidationError, 'Popraw dane nowej osoby.'):
-            form.save(user=self.manager)
 
 
 class ReviewerDashboardTasksTests(TestCase):

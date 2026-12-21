@@ -14,6 +14,8 @@ Pillow>=13.0.0,<14.0
 rapidfuzz==3.10.1
 
 spacy==3.8.7
+# Słownik fleksyjny SGJP: hasła słów w kolorowaniu powtórzeń (bez pakietu decyduje sam model spaCy).
+morfeusz2==1.99.16
 pydantic==2.12.5
 click>=8.0,<9
 # preshed 3.0.14 (24.10.2026) psuje wczytywanie modelu spaCy („OverflowError: Python int too large

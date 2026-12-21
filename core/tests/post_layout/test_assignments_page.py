@@ -201,7 +201,7 @@ class AssignmentListTests(PostLayoutTestData, TestCase):
 
     def test_profile_counters_include_post_layout(self):
         self.item()
-        _, summary = profile_assignments(self.reader.person_profile, include_authors=False)
+        _, summary = profile_assignments(self.reader.person_profile)
         self.assertEqual(summary['reserved'], 1)
 
     def test_search_filters_and_malformed_requests(self):

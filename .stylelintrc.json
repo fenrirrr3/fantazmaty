@@ -32,9 +32,7 @@
       "files": [
         "**/themes.css",
         "**/admin.css",
-        "**/illustration-status.css",
-        "**/pagination.css",
-        "**/person-multiselect.css"
+        "**/illustration-status.css"
       ],
       "rules": { "color-no-hex": null }
     }

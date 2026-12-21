@@ -8,6 +8,7 @@ from io import BytesIO
 if __package__:
     from .document_progress import report
     from .document_dialog_lists import dialog_lists_docx
+    from .document_punctuation import punctuation_notes
     from .document_rebuild import rebuild_docx
     from .document_formatting import normalize_docx
     from .document_whitespace import normalize_spacing_docx
@@ -15,6 +16,7 @@ if __package__:
 else:
     from document_progress import report
     from document_dialog_lists import dialog_lists_docx
+    from document_punctuation import punctuation_notes
     from document_rebuild import rebuild_docx
     from document_formatting import normalize_docx
     from document_whitespace import normalize_spacing_docx
@@ -45,12 +47,13 @@ def _valid_replacements(replacements):
 def prepare_docx(source, *, rebuild=False, normalize_formatting=False,
                  cleaner_rules=(), allow_omissions=False, use_cleaner=False, justify=False, remove_soft_whitespace=False,
                  track_changes=False, replacements=None, summary=None, keep_page_format=False,
-                 dialog_lists=False, dialog_report=None):
+                 dialog_lists=False, dialog_report=None, notes=None):
     """Kolejne kroki przygotowania DOCX.
 
     track_changes, replacements i summary trafiają do Odkurzacza (clean_docx),
     keep_page_format do przebudowy. dialog_lists zamienia dialogi zapisane jako lista punktowana (tylko gdy
     dokument wygląda na taki przypadek); dialog_report (słownik) dostaje liczby zamian.
+    notes (lista) dostaje uwagi o interpunkcji do sprawdzenia, gdy działał Odkurzacz (punctuation_notes).
     """
     if not isinstance(cleaner_rules, (list, tuple)) or set(cleaner_rules) - set(ALL_EDITORIAL_RULES):
         raise ValueError('Invalid cleaner rules')
@@ -82,4 +85,6 @@ def prepare_docx(source, *, rebuild=False, normalize_formatting=False,
                 'dialog_lists_docx': 'Dialogi zapisane jako lista'}.get(getattr(operation, '__name__', ''), 'Przygotowanie DOCX'))
         with operation(BytesIO(payload), **options) as result:
             payload = result.read()
+    if notes is not None and (cleaner_rules or use_cleaner):
+        notes.extend(punctuation_notes(BytesIO(payload)))
     return BytesIO(payload)

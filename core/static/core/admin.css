@@ -200,9 +200,10 @@ html[data-theme="frost"] {
     --cms-flag-on-fg: #90212b;
 }
 
-/* Paginacja CMS w panelu: themes.css nie jest tu ładowany, więc kolory
+/* Paginacja i wybór osób w panelu: themes.css nie jest tu ładowany, więc kolory
    bierzemy ze zmiennych motywu admina. */
-.cms-pagination {
+.cms-pagination,
+.person-multiple {
     --text: var(--body-fg);
     --surface: var(--body-bg);
     --surface-hover: var(--darkened-bg);

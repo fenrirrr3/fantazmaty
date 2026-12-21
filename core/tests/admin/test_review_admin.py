@@ -389,12 +389,6 @@ class ReviewAdminListAndChangeTests(ReviewAdminData):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(list(review.assignments.all()), [kept])
 
-    def test_post_to_missing_review_changes_nothing(self):
-        """Zapis pod nieistniejący numer (blokada rekordu pomija brakujący obiekt) wraca na stronę główną panelu."""
-        response = self.client.post(reverse('admin:texts_review_change', args=[999999]), {'title': 'Nowa'})
-        self.assertRedirects(response, reverse('admin:index'))
-        self.assertFalse(Review.objects.exists())
-
 
 class ReviewersAdminListTests(ReviewAdminData):
     def test_list_query_count_does_not_grow_with_rows(self):

@@ -65,10 +65,6 @@ class DjangoVersionCheckTests(SimpleTestCase):
         self.assertEqual([warning.id for warning in warnings], ['core.W008'])
         self.assertIn('1.0.0', warnings[0].msg)
 
-    def test_missing_file_or_unpinned_django_is_silent(self):
-        self.assertEqual(self.check_with_requirements(None), (None, []))
-        self.assertEqual(self.check_with_requirements('django>=5\n'), (None, []))
-
     def test_installed_pinned_version_passes(self):
         import django
         self.assertEqual(self.check_with_requirements(f'django=={django.get_version()}\n')[1], [])

@@ -400,6 +400,7 @@ def convert_document(
     keep_page_format=False,
     remove_fonts=False,
     dialog_lists=False,
+    punctuation_notes=False,
     analysis_unlimited=False,
     control=None,
     wait_for_slot=0,
@@ -440,6 +441,7 @@ def convert_document(
                     "keep_page_format": bool(keep_page_format),
                     "remove_fonts": bool(remove_fonts),
                     "dialog_lists": bool(dialog_lists),
+                    "punctuation_notes": bool(punctuation_notes),
                     "analysis_unlimited": bool(analysis_unlimited),
                 },
             )

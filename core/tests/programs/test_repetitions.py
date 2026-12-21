@@ -22,7 +22,7 @@ from fantazmaty.testing import create_member
 
 from .support import (
     REPETITION_FIELDS, REPETITION_PARAMETERS, IsolatedProgramDirsMixin, add_complex_field, add_internal_link,
-    add_tracked_insertion, docx_with_paragraph_xml, downloaded_document, footnote_text, run_program, saved,
+    docx_with_paragraph_xml, downloaded_document, footnote_text, run_program, saved,
     text_run, whole_document,
 )
 
@@ -207,8 +207,18 @@ class WordMarkupTests(SimpleTestCase):
 
 @tag('docx')
 class ColorPaletteTests(SimpleTestCase):
-    def test_both_palettes_keep_text_and_formatting_with_correct_rgb_range(self):
-        for palette, low, high in [('dark', 0, 150), ('light', 160, 220)]:
+    def test_random_colours_stay_in_range_and_are_never_almost_black(self):
+        """Regresja: losowe ciemne barwy bywały prawie czarne i zlewały się ze zwykłym tekstem."""
+        cases = {'dark': (repetitions.dark_rgb, repetitions.DARK_RANGE, repetitions.DARK_MIN_SUM),
+                 'light': (repetitions.light_rgb, repetitions.LIGHT_RANGE, 480)}
+        for name, (draw, (low, high), minimum) in cases.items():
+            with self.subTest(name):
+                for color in (draw() for _ in range(300)):
+                    self.assertTrue(all(low <= channel <= high for channel in color), color)
+                    self.assertGreaterEqual(sum(color), minimum)
+
+    def test_both_palettes_keep_text_and_formatting(self):
+        for palette, (low, high) in {'dark': repetitions.DARK_RANGE, 'light': repetitions.LIGHT_RANGE}.items():
             with self.subTest(palette=palette), patch(
                     'core.services.document_repetitions._lemma_map',
                     side_effect=lambda words: {word.lower(): word.lower() for word in words}):
@@ -357,13 +367,6 @@ class ParameterTests(SimpleTestCase):
             with self.subTest(label), self.assertRaises(error):
                 color_document(source, **options)
 
-    def test_document_with_tracked_changes_is_refused(self):
-        document = Document()
-        add_tracked_insertion(document.add_paragraph('Tekst '), 'dopisany')
-        with self.assertRaises(DocumentInputError) as raised:
-            color_document(saved(document))
-        self.assertEqual(raised.exception.public_code, 'tracked_changes')
-
 
 class LanguageModelTests(SimpleTestCase):
     def test_missing_polish_model_is_an_import_error(self):
@@ -377,6 +380,22 @@ class LanguageModelTests(SimpleTestCase):
                               get_pipe=lambda name: object())
         self.assertEqual(repetitions._unused_pipes(nlp, 'lemmas'), ['parser', 'ner'])
         self.assertEqual(repetitions._lemma_from_doc([], 'słowo'), 'słowo')
+
+    def test_dictionary_corrects_the_lemmas_of_the_model(self):
+        """Morfeusz: hasło spoza słownika formy ustępuje hasłu ze słownika; słowa nieznane zostają przy modelu."""
+        cases = {('smok', 'smokach'): 'smok', ('bagna', 'bagien'): 'bagno', ('miecze', 'mieczy'): 'miecz',
+                 ('byłem', 'jest'): 'być', ('rąk', 'ręce'): 'ręka'}
+        for forms, lemma in cases.items():
+            with self.subTest(forms=forms):
+                self.assertEqual(set(repetitions._lemma_map(forms).values()), {lemma})
+        self.assertEqual(repetitions._dictionary_lemmas('xyzzqw'), frozenset())
+
+    def test_analysis_works_without_the_dictionary(self):
+        """Program lokalny bez pakietu morfeusz2: powtórzenia rozpoznaje sam model."""
+        with patch.dict('sys.modules', {'morfeusz2': None}):
+            self.assertIsNone(repetitions._get_morfeusz.__wrapped__())
+        with patch.object(repetitions, '_get_morfeusz', return_value=None):
+            self.assertEqual(repetitions._dictionary_lemmas.__wrapped__('kota'), frozenset())
 
     def test_word_lemmas_with_a_bounded_cache(self):
         with patch.object(repetitions, '_LEMMA_CACHE', OrderedDict()) as cache, \
@@ -400,6 +419,47 @@ class GroupingTests(SimpleTestCase):
                 result = marked(saved(document), analysis_options=ONLY_REPETITIONS, **options)
                 self.assertEqual([coloured(p) for p in result.paragraphs], [first, second])
 
+    def test_groups_sharing_a_word_become_one_repetition(self):
+        """Regresja: „Marta, Martę” i „Martę, Marcie” (różne lematy) miały dwa kolory."""
+        cases = {
+            'łańcuch': ([{0, 1}, {1, 2}, {5, 6}], [{0, 1, 2}, {5, 6}]),
+            'łącznik na końcu': ([{0, 1}, {2, 3}, {1, 3}], [{0, 1, 2, 3}]),
+            'rozłączne': ([{0, 1}, {2, 3}], [{0, 1}, {2, 3}]),
+        }
+        for label, (groups, expected) in cases.items():
+            with self.subTest(label):
+                self.assertEqual(repetitions._merged_groups(dict(enumerate(groups))), expected)
+
+    def test_short_forms_of_longer_words_are_repetitions(self):
+        """Długość liczy się dla hasła i odmian, nie tylko dla zapisu; krótkie słowa pomocnicze zostają bez koloru."""
+        cases = {
+            'forma krótsza od hasła': ('Złamał ręce. Nie czuł rąk.', ['ręce', 'rąk']),
+            'hasło krótsze od formy': ('Osiodłał konie. Jeden koń uciekł.', ['konie', 'koń']),
+            'same krótkie formy': ('Pobiegł w las. Ciemny las milczał.', []),
+            'zaimki i „być”': ('Był u niego i widział go, a jego nie było.', ['niego', 'jego']),
+        }
+        lemmas = {'ręce': 'ręka', 'rąk': 'ręka', 'konie': 'koń', 'był': 'być', 'było': 'być', 'niego': 'on',
+                  'go': 'on', 'jego': 'on'}
+        with patch.object(repetitions, '_lemma_map',
+                          side_effect=lambda words: {w.lower(): lemmas.get(w.lower(), w.lower()) for w in words}), \
+                patch.object(repetitions, '_context_analysis',
+                             side_effect=lambda texts, sentences: [({}, []) for _ in texts]):
+            for label, (text, expected) in cases.items():
+                with self.subTest(label):
+                    document = Document()
+                    document.add_paragraph(text)
+                    result = Document(color_document(saved(document), analysis_options=ONLY_REPETITIONS))
+                    self.assertEqual(coloured(result.paragraphs[0]), expected)
+
+    def test_short_forms_do_not_shorten_the_window(self):
+        document = Document()
+        document.add_paragraph('Lampa rąk rąk rąk stała, lampa gasła, ręce.')
+        with patch.object(repetitions, '_lemma_map', side_effect=lambda words: {
+                w.lower(): 'ręka' if w.lower() in ('rąk', 'ręce') else w.lower() for w in words}), \
+                patch.object(repetitions, '_context_analysis',
+                             side_effect=lambda texts, sentences: [({}, []) for _ in texts]):
+            result = Document(color_document(saved(document), window_size=2, analysis_options=ONLY_REPETITIONS))
+        self.assertIn('lampa', coloured(result.paragraphs[0]))
 
     def test_neighbouring_duplicate_across_a_paragraph_boundary(self):
         document = Document()
@@ -412,14 +472,6 @@ class GroupingTests(SimpleTestCase):
 
 @tag('docx')
 class UnusualRunTests(SimpleTestCase):
-    def test_empty_text_nodes_keep_their_place(self):
-        source = docx_with_paragraph_xml(
-            '<w:r><w:t/><w:t xml:space="preserve">Koty i koty, </w:t></w:r>',
-            '<w:r><w:t xml:space="preserve">lisy </w:t><w:t/><w:t xml:space="preserve">i lisy.</w:t></w:r>')
-        paragraph = marked(source, analysis_options=ONLY_REPETITIONS).paragraphs[0]
-        self.assertEqual(paragraph.text, 'Koty i koty, lisy i lisy.')
-        self.assertEqual(coloured(paragraph), ['Koty', 'koty', 'lisy', 'lisy'])
-        self.assertEqual(len(paragraph._p.xpath('.//w:t[not(text())]')), 2)
 
     def test_links_and_field_results_are_not_words_of_the_text(self):
         document = Document()
@@ -432,6 +484,21 @@ class UnusualRunTests(SimpleTestCase):
         self.assertEqual(result._p.xpath('.//w:r[w:rPr/w:color]/w:t/text()'), ['Lampa', 'lampa'])
         self.assertEqual(result.runs[-2].text, 'lampa')
         self.assertIsNotNone(result.runs[-2].font.color.rgb)
+
+    def test_tracked_changes_are_kept_and_only_visible_text_is_analysed(self):
+        """Wstawki i przeniesienia są kolorowane w swoim opakowaniu, usunięty tekst nie; kontrolka treści to tekst."""
+        def change(kind, inner):
+            return f'<w:{kind} w:id="7" w:author="Anna" w:date="2026-01-01T00:00:00Z">{inner}</w:{kind}>'
+        deleted = '<w:r><w:delText xml:space="preserve">latarnia </w:delText></w:r>'
+        source = docx_with_paragraph_xml(
+            text_run('Lampa '), change('ins', text_run('i lampa ')), change('del', deleted), text_run('oraz latarnia '),
+            change('moveFrom', text_run('okręt ')), change('moveTo', text_run('okręt ')),
+            f'<w:sdt><w:sdtContent>{text_run("lampa.")}</w:sdtContent></w:sdt>')
+        body = marked(source, analysis_options=ONLY_REPETITIONS).paragraphs[0]._p
+        self.assertEqual(body.xpath('.//w:r[w:rPr/w:color]/w:t/text()'), ['Lampa', 'lampa', 'lampa'])
+        self.assertEqual(body.xpath('./w:ins/w:r/w:t/text()'), ['i ', 'lampa', ' '])
+        self.assertEqual(body.xpath('./w:ins/@w:author'), ['Anna'])
+        self.assertEqual(body.xpath('./w:del//w:delText/text()'), ['latarnia '])
 
     def test_runs_with_backgrounds_only(self):
         """Puste nawiasy w osobnym przebiegu dostają samo tło; sąsiednie pary – jeden przebieg."""

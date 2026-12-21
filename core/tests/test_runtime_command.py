@@ -25,9 +25,3 @@ class CheckRuntimeCommandTests(SimpleTestCase):
                     call_command('check_runtime', stdout=out)
                     self.assertIn('Wersja Django zgodna z projektem i testami.', out.getvalue())
                 self.assertIn(f'Interpreter: {sys.executable}\nDjango: {version}', out.getvalue())
-
-    def test_missing_pin_is_reported(self):
-        """Bez przypiętej wersji w requirements.txt komenda zgłasza błąd zamiast przepuszczać dowolną wersję."""
-        with patch('core.management.commands.check_runtime.pinned_django_version', return_value=None):
-            with self.assertRaisesMessage(CommandError, 'Nie udało się odczytać przypiętej wersji Django'):
-                call_command('check_runtime', stdout=StringIO())

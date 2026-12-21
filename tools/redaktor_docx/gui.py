@@ -186,7 +186,7 @@ def run_program(program, source, settings, progress):
                 payload, normalize_formatting=settings['normalize_formatting'], justify=settings['justify'],
                 remove_soft_whitespace=settings['remove_soft_whitespace'], cleaner_rules=rules, use_cleaner=True,
                 track_changes=settings['track_changes'], replacements=parse_replacements(settings['replacements']),
-                summary=summary, dialog_lists=settings['dialog_lists'], dialog_report=dialogs)
+                summary=summary, dialog_lists=settings['dialog_lists'], dialog_report=dialogs, notes=notes)
             if dialogs.get('dialogs'):
                 notes.append(dialog_lists_note(dialogs))
             target = source.with_name(source.stem + '_odkurzony.docx')
@@ -208,7 +208,7 @@ def run_program(program, source, settings, progress):
                 remove_soft_whitespace=settings['remove_soft_whitespace'],
                 cleaner_rules=rules if settings['convert_clean'] else (), use_cleaner=settings['convert_clean'],
                 replacements=parse_replacements(settings['replacements']), dialog_lists=settings['dialog_lists'],
-                dialog_report=dialogs)
+                dialog_report=dialogs, notes=notes)
             if dialogs.get('dialogs'):
                 notes.append(dialog_lists_note(dialogs))
             with tempfile.TemporaryDirectory(prefix='redaktor-docx-') as folder:
@@ -373,8 +373,10 @@ def launch_gui():
     inner = scrollable(tab)
     inner.columnconfigure((0, 1), weight=1)
     ttk.Label(inner, wraplength=880, justify='left', text=(
-        'Kolorowanie powtórzeń (model językowy pl_core_news_sm rozpoznaje odmianę) oraz dodatkowe kontrole: '
+        'Kolorowanie powtórzeń (odmianę rozpoznają model pl_core_news_sm i słownik Morfeusz) oraz dodatkowe kontrole: '
         'sąsiednie powtórzenia, długie zdania i akapity, puste nawiasy, własne słowa. '
+        'Zakres 35 oznacza: słowo jest kolorowane, gdy wróci najdalej 35 słów dalej (liczą się tylko słowa o minimalnej '
+        'długości, więc to ok. 50 zwykłych słów, 3–5 zdań). '
         'Wynik: „nazwa_powtorzenia.docx”.')).grid(row=0, column=0, columnspan=2, sticky='w', pady=(0, 10))
     numbers = ttk.Frame(inner)
     numbers.grid(row=1, column=0, columnspan=2, sticky='w')
@@ -477,7 +479,7 @@ def launch_gui():
             message = str(error)
             if isinstance(error, (ImportError, ModuleNotFoundError)):
                 message += ('\n\nZainstaluj zależności:\npip install python-docx lxml mammoth EbookLib fpdf2 Pillow '
-                            'rapidfuzz spacy\npip install pl_core_news_sm==3.8.0 --find-links '
+                            'rapidfuzz spacy morfeusz2\npip install pl_core_news_sm==3.8.0 --find-links '
                             'https://github.com/explosion/spacy-models/releases/download/pl_core_news_sm-3.8.0/'
                             'pl_core_news_sm-3.8.0-py3-none-any.whl')
             events.put(('error', message))

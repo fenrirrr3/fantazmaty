@@ -44,6 +44,8 @@ OWN_SUBMISSION_MESSAGE = "Nie możesz pobrać do recenzji własnego zgłoszenia 
 
 class ReviewOwnSubmission(ValidationError):
     """Odmowa pobrania własnego zgłoszenia; komunikat bez danych innych osób, więc można go pokazać wprost."""
+
+
 OPEN_STATUSES = frozenset(
     {
         Review.Status.NEW,

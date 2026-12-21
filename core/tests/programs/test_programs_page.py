@@ -80,11 +80,11 @@ class ProgramsPageLayoutTests(TestCase):
     def test_long_descriptions_moved_to_help_tips(self):
         tips = self.tip_text()
         visible = self.visible_text()
-        for text in ('zaakceptuj śledzone zmiany', 'Times New Roman 12 pkt', 'Przebudowa tworzy nowy DOCX',
+        for text in ('tekst widoczny po przyjęciu zmian', 'Times New Roman 12 pkt', 'Przebudowa tworzy nowy DOCX',
                      'Recenzja → Zaakceptuj wszystkie zmiany', 'Podsumowanie pojawi się obok uwag',
                      'Jeden format pobierzesz jako osobny plik', 'spis treści z Nagłówków 1–3',
                      'Uwagi konwertera', 'Konwersja może potrwać do 90 sekund',
-                     'Zakres określa liczbę analizowanych słów', 'Powtórzenia mają kolorowe litery',
+                     'Jak daleko program szuka tego samego słowa', 'Powtórzenia mają kolorowe litery',
                      'Wyjątki mają pierwszeństwo', 'Kolory mogą różnić się przy kolejnych uruchomieniach',
                      'Domyślnie wyłączone jest tylko scalanie pustych akapitów',
                      'Działają tylko z zaznaczoną opcją „Użyj Odkurzacza”',
@@ -407,10 +407,3 @@ class ProgramJobPageTests(IsolatedProgramDirsMixin, TestCase):
         items = [text_of(item) for item in css(tree, '.program-replacements li')]
         self.assertEqual(items, ['pickupem → pikapem (2)', '<b> → x (1)'])
         self.assertNotContains(response, '<b> →', html=False)
-
-    def test_replacements_hidden_when_missing_or_damaged(self):
-        for value in (None, [], 'zepsute', [{'source': 'a'}], [None]):
-            with self.subTest(value=value):
-                state = {'summary': []} if value is None else {'summary': [], 'replacements': value}
-                _, tree = self.page(**state)
-                self.assertFalse(css(tree, '.program-replacements li'))

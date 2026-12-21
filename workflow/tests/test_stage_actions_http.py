@@ -134,7 +134,14 @@ class StageActionEndpointTests(AnthologyWorkflowMixin, TestCase):
         S.objects.filter(pk=editing.pk).update(ended_at=self.today, is_completed=True)
         self.stage('first_verification').delete()
         ready = S.objects.create(text=self.text, stage_type='ready', started_at=self.today)
-        run = repeat_stages(self.text, ['editing'], self.superuser)
+        # Jak na stronie: nowe wykonanie zawsze ma wyznaczoną osobę – samo wyznaczenie nie blokuje anulowania.
+        run = repeat_stages(self.text, ['editing'], self.superuser, assignees={'editor': self.other_editor})
+        self.client.force_login(self.superuser)
+        page = reverse('core:assigned_text_detail', args=[self.text.pk])
+        self.assertContains(self.client.get(page), 'Anuluj niepodjęte powtórzenie')
+        run.stages.update(started_at=self.today)
+        self.assertNotContains(self.client.get(page), 'Anuluj niepodjęte powtórzenie')
+        run.stages.update(started_at=None)
         _, messages = self.post(self.superuser, 'core:cancel_workflow_repetition', self.text.pk, run.pk,
                                 _edit_version=edit_token(self.superuser, self.text))
         self.assertEqual(messages, ['Anulowano powtórzenie. Przywrócono poprzedni stan tekstu.'])

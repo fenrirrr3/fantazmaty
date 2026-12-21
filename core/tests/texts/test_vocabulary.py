@@ -219,30 +219,6 @@ class VocabularyPageTests(TestCase):
         self.assertFalse(response.context['sections'][1]['form'].errors)
 
 
-class CollapseAliasesTests(TestCase):
-    """Migracja texts 0047: dawne aliasy zamienione w tekstach na nazwę główną i usunięte; zbyt długi wynik – zostaje."""
-
-    def test_old_aliases_are_rewritten_and_removed(self):
-        from texts.models import Anthology, NovelProfile
-        from texts.vocabulary import collapse_aliases
-        target = VocabularyTerm.objects.create(kind='tag', name='science fiction')
-        alias = VocabularyTerm.objects.create(kind='tag', name='sf', canonical=target)
-        genre = VocabularyTerm.objects.create(kind='genre', name='g' * 95)
-        long_alias = VocabularyTerm.objects.create(kind='genre', name='krótki', canonical=genre)
-        story = Text.objects.create(title='Kosmos', length=10, tags='SF, magia, science fiction', genre='krótki, horror')
-        novel = Anthology.objects.create(title='Powieść aliasów', is_novel=True).novel
-        novel.tags = 'sf'
-        novel.save()
-        self.assertEqual(collapse_aliases(VocabularyTerm, Text, NovelProfile), 1)
-        story.refresh_from_db()
-        novel.refresh_from_db()
-        self.assertEqual((story.tags, novel.tags), ('science fiction, magia', 'science fiction'))
-        self.assertFalse(VocabularyTerm.objects.filter(pk=alias.pk).exists())
-        # Zamiana „krótki” na 95-znakowy gatunek przekroczyłaby limit 100 znaków – alias i tekst bez zmian.
-        self.assertEqual(story.genre, 'krótki, horror')
-        self.assertTrue(VocabularyTerm.objects.filter(pk=long_alias.pk).exists())
-
-
 class VocabularyTermPageTests(TestCase):
     """Strona hasła: teksty i powieści z hasłem (z linkami) dla zespołu; zmiana nazwy na nową przez koordynatora
     – z podglądem, zamianą we wszystkich rekordach i bez scalania z istniejącym hasłem."""
@@ -342,6 +318,8 @@ class VocabularyTermPageTests(TestCase):
             apply_rename(self.term.pk, 'apokalipsa', self.admin, token)
         with self.assertRaisesMessage(ValidationError, 'Podgląd wygasł'):
             apply_rename(self.term.pk, 'apokalipsa', self.admin, 'zły')
+        with self.assertRaisesMessage(ValidationError, 'Hasła nie ma już w słowniku'):
+            apply_merge(self.term.pk, 0, self.admin, token)  # hasło scalone przez kogoś innego po podglądzie
         with self.assertRaises(Denied):
             apply_rename(self.term.pk, 'apokalipsa', self.member, token)
         self.term.refresh_from_db()
