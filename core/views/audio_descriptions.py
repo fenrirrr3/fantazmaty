@@ -146,7 +146,7 @@ class DescriptionForm(forms.ModelForm):
             )
             return
         self.new_controller = Person(
-            first_name=first, last_name=last, email=email or None, user=None, is_external=True, is_active=False)
+            first_name=first, last_name=last, email=email or None, user=None, is_external=True)
 
     def chosen_controllers(self):
         """Wybrane osoby konsultacji, z nową osobą spoza ekipy utworzoną przy zapisie.

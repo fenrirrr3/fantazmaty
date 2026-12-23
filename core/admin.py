@@ -662,7 +662,8 @@ class VacationAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
             def clean(self):
                 data = super().clean()
                 person = data.get('person')
-                if self.instance._state.adding and person is not None and not person.is_active:
+                if self.instance._state.adding and person is not None and (
+                        not person.is_active or person.is_external):
                     # Jak na stronie: nie planujemy urlopów osobom spoza zespołu.
                     self.add_error('person', 'Ta osoba nie jest już w zespole – nie można dodać jej urlopu.')
                 return data

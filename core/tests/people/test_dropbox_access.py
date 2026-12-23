@@ -449,7 +449,7 @@ class DropboxAccessAdminTests(TestCase):
                 leave(person)
                 rows = DropboxAccess.objects.filter(pk__in=ids)
                 self.assertEqual(set(rows.values_list('state', 'wanted', 'granted_email')), {(State.REMOVED, False, '')})
-                self.assertEqual(Person.objects.filter(pk=person.pk, is_active=True).exists(), False)
+                self.assertFalse(Person.objects.active().filter(pk=person.pk).exists())
                 for shared_id in ('sf-test CMS', 'sf-Redakcja'):
                     self.assertIn(('remove', shared_id, email), self.fake.calls)
                 self.assertIn('reczny@example.test', self.fake.members['sf-Redakcja'])

@@ -277,7 +277,7 @@ def _search_people(query, user, page=1):
     def state(person):
         if person.is_external:
             return "Zewnętrzny"
-        return "Nieaktywny" if not person.is_active or (person.user_id and not person.user.is_active) else ""
+        return "" if person.can_show_team_contact else "Nieaktywny"
 
     return SearchResults([
         _NamedResult(
@@ -286,7 +286,7 @@ def _search_people(query, user, page=1):
             first_name=person.first_name,
             last_name=person.last_name,
             # Like the profile page: contact data of former members is not shown.
-            email="" if state(person) else (person.email if coordinator or (person.email or "").casefold() not in protected_emails or (person.email or "").casefold() in allowed_emails else ""),
+            email="" if not person.can_show_team_contact else (person.email if coordinator or (person.email or "").casefold() not in protected_emails or (person.email or "").casefold() in allowed_emails else ""),
             roles={
                 "all": [
                     {"pk": role.pk, "name": role.name}

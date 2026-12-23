@@ -53,10 +53,21 @@ class VacationServiceTests(TestCase):
         vacation = self.create(user=self.coordinator_user, person=self.other, until_revoked=True)
         self.assertEqual(vacation.person, self.other)
 
-    def test_inactive_person_cannot_receive_vacation(self):
-        Person.objects.filter(pk=self.other.pk).update(is_active=False)
-        with self.assertRaises(ValidationError):
-            self.create(user=self.coordinator_user, person=self.other, until_revoked=True)
+    def test_inactive_or_external_person_cannot_receive_vacation(self):
+        for case in ({'is_active': False}, {'is_active': True, 'is_external': True}):
+            Person.objects.filter(pk=self.other.pk).update(**case)
+            with self.subTest(case), self.assertRaises(ValidationError):
+                self.create(user=self.coordinator_user, person=self.other, until_revoked=True)
+
+    def test_vacation_pages_skip_external_people(self):
+        """Osoba oznaczona jako zewnętrzna w trakcie urlopu znika z listy urlopów, choć jest „wciąż w ekipie”."""
+        for person in (self.member, self.other):
+            Vacation.objects.create(person=person, start_date=self.today, until_revoked=True)
+        Person.objects.filter(pk=self.other.pk).update(is_external=True)
+        self.client.force_login(self.coordinator_user)
+        page = self.client.get(reverse('core:active_vacations'))
+        self.assertContains(page, str(self.member))
+        self.assertNotContains(page, str(self.other))
 
     def test_start_date_in_the_past_or_too_far_ahead_is_rejected(self):
         for start in (self.today - timedelta(days=1), self.today + timedelta(days=400)):

@@ -290,7 +290,7 @@ class ExternalConsultantTests(AudioDescriptionTestData, TestCase):
 
     def test_coordinator_adds_new_external_person_next_to_selected_ones(self):
         """Wybrana osoba spoza ekipy i nowa osoba podane razem: obie trafiają do konsultacji; nowa osoba jest spoza
-        ekipy, nieaktywna, bez konta; strona AD, lista AD i lista zadań pokazują je z oznaczeniem „spoza ekipy”."""
+        ekipy, bez konta; strona AD, lista AD i lista zadań pokazują je z oznaczeniem „spoza ekipy”."""
         before = Person.objects.count()
         response = self.assign(controllers=[self.external.pk, self.controller.person_profile.pk],
                                **self.new_person(' Nowa ', 'Konsultantka', 'Nowa@Example.com'))
@@ -298,7 +298,7 @@ class ExternalConsultantTests(AudioDescriptionTestData, TestCase):
         self.assertEqual(Person.objects.count(), before + 1)
         new = Person.objects.get(last_name='Konsultantka')
         self.assertEqual((new.first_name, new.email, new.user_id, new.is_external, new.is_active),
-                         ('Nowa', 'nowa@example.com', None, True, False))
+                         ('Nowa', 'nowa@example.com', None, True, True))
         self.assertEqual(set(self.description.controllers.all()), {self.external, new, self.controller.person_profile})
         self.client.force_login(self.admin)
         for url in (self.detail, self.list_url, reverse('core:task_list')):

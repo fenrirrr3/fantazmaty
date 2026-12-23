@@ -69,7 +69,7 @@ class PersonQuerySet(VersionedQuerySet):
 class Person(models.Model):
     legacy_coordinator_access = models.BooleanField(default=False, editable=False)
     is_external = models.BooleanField('Zewnętrzny', default=False, db_index=True,
-        help_text='Widoczny w zespole, bez logowania i udziału w raportach aktywności. Przypisania historyczne pozostają.')
+        help_text='Widoczny w zespole razem z adresem e-mail, bez logowania i udziału w raportach aktywności. Nie zmienia pola „wciąż w ekipie”. Przypisania historyczne pozostają.')
     hidden_on_site = models.BooleanField(
         'Ukryj na stronie „Ekipa”', default=False,
         help_text='Zaznaczone – osoba nie trafia na listę członków ekipy pobieraną przez fantazmaty.pl (core/site_team.py), '
@@ -168,16 +168,10 @@ class Person(models.Model):
     def __str__(self):
         return f"{self.first_name} {self.last_name}".strip()
 
-    def save(self, *args, **kwargs):
-        if self.is_external:
-            self.is_active = False
-            if kwargs.get('update_fields') is not None:
-                kwargs['update_fields'] = set(kwargs['update_fields']) | {'is_active'}
-        return super().save(*args, **kwargs)
-
     @property
     def can_show_team_contact(self):
-        return self.is_active and (self.user_id is None or self.user.is_active)
+        """E-mail widoczny dla zespołu: osoby z ekipy i wszyscy zewnętrzni; adresy dawnych członków są ukryte."""
+        return self.is_external or self.is_active and (self.user_id is None or self.user.is_active)
 
 
 class VacationQuerySet(VersionedQuerySet):

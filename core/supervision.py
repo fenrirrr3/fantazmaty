@@ -77,7 +77,7 @@ def integrity_issues():
         if not a.assigned_to_id:
             continue
         person = getattr(a.assigned_to,'person_profile',None)
-        if not a.assigned_to.is_active or (not a.assigned_to.is_superuser and (person is None or not person.is_active)):
+        if not a.assigned_to.is_active or (not a.assigned_to.is_superuser and (person is None or not person.is_active or person.is_external)):
             # A completed role is historical work, not an active staffing problem.
             stages = grouped.get((a.text_id, a.workflow_cycle), [])
             terminal = any(s.stage_type in ('ready','withdrawn') for s in stages)

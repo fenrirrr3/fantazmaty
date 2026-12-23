@@ -82,15 +82,13 @@ class PersonAdminForm(forms.ModelForm):
         if not data.get('is_active') or data.get('is_external'):
             for name in chosen:
                 if name in self.changed_data:
-                    self.add_error(name, 'Dostęp do folderów mają tylko osoby „wciąż w ekipie”.')
+                    self.add_error(name, 'Dostęp do folderów mają tylko osoby „wciąż w ekipie”, które nie są zewnętrzne.')
             return
         if not data.get('dropbox_email') and 'dropbox_email' not in self.errors:
             self.add_error('dropbox_email', 'Podaj adres e-mail Dropboxa – bez niego nie można nadać dostępu do folderów.')
 
     def clean(self):
         data = super().clean()
-        if data.get('is_external'):
-            data['is_active'] = False
         self._clean_dropbox(data)
         if data.get('is_coordinator') and not self.instance.is_coordinator:
             raise forms.ValidationError('Nadaj koordynatora konkretnego działu w polu Role.')
@@ -229,8 +227,8 @@ class PersonAdmin(admin.ModelAdmin):
 
     @admin.action(description="Oznacz jako zewnętrznych (bez logowania i raportów aktywności)")
     def mark_external(self, request, queryset):
-        """Jak zaznaczenie „Zewnętrzny” na ekranie osoby: Person.save odznacza „wciąż w ekipie” (blokada logowania,
-        odebranie folderów Dropbox i rang Discorda); osoby już zewnętrzne są pomijane."""
+        """Jak zaznaczenie „Zewnętrzny” na ekranie osoby: blokada logowania, odebranie folderów Dropbox i rang
+        Discorda; „wciąż w ekipie” bez zmian. Osoby już zewnętrzne są pomijane."""
         from django.db import transaction
         from people.dropbox_access import admin_messages, report_to
         with transaction.atomic():
@@ -307,9 +305,9 @@ class PersonAdmin(admin.ModelAdmin):
     fieldsets = (
         ('Dane osoby i kontakt', {'fields': ('first_name', 'last_name', 'email', 'dropbox_email', 'discord_id')}),
         ('Role i aktywność', {'fields': ('is_active', 'is_external', 'hidden_on_site', 'roles', 'is_coordinator'),
-            'description': 'Zewnętrzny pozostaje na liście zespołu, ale nie loguje się i nie jest liczony w aktywności. Koordynację nadaj przez rolę działową. „Ukryj na stronie »Ekipa«” usuwa osobę tylko z listy pobieranej przez stronę WWW.'}),
+            'description': 'Zewnętrzny pozostaje na liście zespołu (z adresem e-mail), ale nie loguje się i nie jest liczony w aktywności. Koordynację nadaj przez rolę działową. „Ukryj na stronie »Ekipa«” usuwa osobę tylko z listy pobieranej przez stronę WWW.'}),
         ('Powiązane konto i profil autora', {'fields': ('user', 'create_account', 'invite_discord', 'account_link', 'account_status', 'author_profile'),
-            'description': 'E-mail osoby jest loginem konta, a odznaczenie „wciąż w ekipie” blokuje logowanie.'}),
+            'description': 'E-mail osoby jest loginem konta, a odznaczenie „wciąż w ekipie” albo zaznaczenie „Zewnętrzny” blokuje logowanie.'}),
         ('Urlop', {'classes': ('person-account-half',),
                   'fields': ('leave_start_date', 'leave_end_date', 'leave_until_revoked')}),
         ('Aktywność konta', {'classes': ('person-account-half',),

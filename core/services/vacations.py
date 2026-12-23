@@ -13,7 +13,7 @@ from people.models import Person, Vacation
 def _require_access(user, person):
     require_team_member(user)
 
-    if not person.is_active:
+    if not person.is_active or person.is_external:
         raise ValidationError(
             "Nie można zmieniać urlopów osoby, która nie jest już w zespole."
         )

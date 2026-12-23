@@ -92,7 +92,7 @@ class NewTaskPersonForm(forms.Form):
             self.anthology.cover_status = 'in_progress'
             self.anthology.save(update_fields=['cover_illustrator', 'cover_author', 'cover_status'])
         else:
-            person = Person(first_name=first, last_name=last, email=None, user=None, is_external=True, is_active=False)
+            person = Person(first_name=first, last_name=last, email=None, user=None, is_external=True)
             person.full_clean()
             person.save()
             task, _ = AnthologyTask.objects.get_or_create(anthology=self.anthology, task_type=kind)

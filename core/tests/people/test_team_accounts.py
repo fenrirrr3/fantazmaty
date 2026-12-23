@@ -51,15 +51,14 @@ class TeamAccountTests(TestCase):
         self.assertTrue(form.is_valid(), form.errors)
         form.save()
         person.refresh_from_db()
-        self.assertTrue(person.is_external)
-        self.assertFalse(person.is_active)
+        self.assertEqual((person.is_external, person.is_active), (True, True))
 
     def test_external_member_visible_but_cannot_login_or_take_work(self):
         person = self.member.person_profile
         person.is_external = True
         person.save(update_fields=['is_external'])
         person.refresh_from_db()
-        self.assertFalse(person.is_active)
+        self.assertTrue(person.is_active)
         self.assertIsNone(get_active_person_profile(self.member))
         self.assertFalse(EmailBackend().user_can_authenticate(self.member))
         self.assertNotIn(self.member, eligible_role_users(WorkflowRoleAssignment.Role.EDITOR))
@@ -67,6 +66,34 @@ class TeamAccountTests(TestCase):
         page = self.client.get(reverse('core:people_list'))
         self.assertContains(page, 'Zewnętrzny')
         self.assertIn(person, page.context['people'])
+
+    def test_contact_of_external_people_is_visible_to_the_whole_team(self):
+        """Lista zespołu, strona osoby i wyszukiwarka pokazują e-mail każdej osoby zewnętrznej (decyzja właściciela);
+        adresy dawnych członków ekipy zostają ukryte."""
+        reader = create_member('contact-reader', 'Korektor')
+        blocked = create_member('contact-blocked', 'Redaktor')
+        Person.objects.filter(user=blocked).update(last_name='Kontaktowa', is_external=True)
+        get_user_model().objects.filter(pk=blocked.pk).update(is_active=False)
+        cases = {
+            'bez konta': (Person.objects.create(first_name='Ola', last_name='Kontaktowa', email='ola@example.test',
+                                                is_external=True), True),
+            'z zablokowanym kontem': (Person.objects.get(user=blocked), True),
+            'zakończona współpraca': (Person.objects.create(first_name='Ela', last_name='Kontaktowa', is_active=False,
+                                                            email='ela@example.test', is_external=True), True),
+            'dawny członek': (Person.objects.create(first_name='Jan', last_name='Kontaktowa', is_active=False,
+                                                    email='jan@example.test'), False),
+        }
+        for viewer in (reader, self.admin):
+            self.client.force_login(viewer)
+            listing = self.client.get(reverse('core:people_list'))
+            found = {row['pk']: row['email'] for row in
+                     self.client.get(reverse('core:global_search'), {'q': 'Kontaktowa'}).context['people']}
+            for case, (person, visible) in cases.items():
+                with self.subTest(case, viewer=viewer.username):
+                    check = self.assertContains if visible else self.assertNotContains
+                    check(listing, f'mailto:{person.email}')
+                    check(self.client.get(reverse('core:person_detail', args=[person.pk])), person.email)
+                    self.assertEqual(found[person.pk], person.email if visible else '')
 
     def test_active_profile_without_account_is_not_hidden(self):
         person = Person.objects.create(first_name='Maria', last_name='BezKonta', email='no-account@example.com')
@@ -201,8 +228,8 @@ class PersonAdminPageTests(TestCase):
         self.assertFalse(is_coordinator(coordinator))
 
     def test_mark_external_action(self):
-        """Akcja zbiorcza „Oznacz jako zewnętrznych”: jak pole „Zewnętrzny” na ekranie osoby – osoba nieaktywna,
-        konto bez logowania, poza Ostatnią aktywnością; osoby już zewnętrzne są pomijane i policzone w komunikacie."""
+        """Akcja zbiorcza „Oznacz jako zewnętrznych”: jak pole „Zewnętrzny” na ekranie osoby – konto bez
+        logowania, „wciąż w ekipie” bez zmian, poza Ostatnią aktywnością; osoby już zewnętrzne są pomijane i policzone w komunikacie."""
         member = create_member('external-action', 'Redaktor')
         person = member.person_profile
         outsider = Person.objects.create(first_name='Już', last_name='Zewnętrzny', is_external=True)
@@ -211,10 +238,10 @@ class PersonAdminPageTests(TestCase):
                 'action': 'mark_external', '_selected_action': [person.pk, outsider.pk, self.former.pk], 'index': '0'},
                 follow=True)
         self.assertContains(response, 'Oznaczono jako zewnętrznych: 2. Pominięto już zewnętrznych: 1.')
-        for item in (person, outsider, self.former):
+        for item, still_active in ((person, True), (outsider, True), (self.former, False)):
             with self.subTest(person=str(item)):
                 item.refresh_from_db()
-                self.assertEqual((item.is_external, item.is_active), (True, False))
+                self.assertEqual((item.is_external, item.is_active), (True, still_active))
         self.assertFalse(EmailBackend().user_can_authenticate(member))
         activity = self.client.get(reverse('core:last_activity'), {'days': 0, 'mode': 'login'})
         self.assertNotIn(person, activity.context['people'])
@@ -319,12 +346,11 @@ class PersonAccountTests(TestCase):
         self.assertEqual((self.person.email, self.member.email), ('ala@example.test', 'ala@example.test'))
 
     def test_still_in_team_controls_login(self):
-        """Odznaczenie „wciąż w ekipie” od razu blokuje logowanie, zaznaczenie je przywraca; zewnętrzny się nie loguje
-        (także po zaznaczeniu „wciąż w ekipie”). E-mail Dropboxa zostaje bez zmian."""
+        """Odznaczenie „wciąż w ekipie” od razu blokuje logowanie, zaznaczenie je przywraca; zewnętrzny się nie loguje,
+        choć zostaje „wciąż w ekipie”; odznaczenie „Zewnętrzny” przywraca logowanie. E-mail Dropboxa zostaje bez zmian."""
         steps = [('odznaczenie', {'is_active': False}, False), ('zaznaczenie', {'is_active': True}, True),
                  ('zewnętrzny', {'is_external': True}, False),
-                 ('zewnętrzny w ekipie', {'is_external': True, 'is_active': True}, False),
-                 ('powrót z zewnętrznych', {'is_external': False, 'is_active': True}, True)]
+                 ('powrót z zewnętrznych', {'is_external': False}, True)]
         for step, changes, can_login in steps:
             for update_fields in (None, list(changes)):
                 with self.subTest(step, update_fields=update_fields):

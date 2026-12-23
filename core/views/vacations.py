@@ -36,14 +36,14 @@ def _vacation_policy(request, vacation, kwargs):
 
 def _manageable_vacations(user):
     queryset = Vacation.objects.filter(
-        person__is_active=True,
+        person__is_active=True, person__is_external=False,
     ).select_related("person")
 
     if is_coordinator(user):
         return queryset
 
     # Ten sam warunek co get_active_person_profile, bez osobnej gałęzi „brak profilu”.
-    return queryset.filter(person__user_id=user.pk, person__user__is_active=True, person__is_external=False)
+    return queryset.filter(person__user_id=user.pk, person__user__is_active=True)
 
 
 def _vacation_redirect(user, vacation):
@@ -227,7 +227,7 @@ def end_vacation(request, vacation_id):
 def active_vacations(request):
     now = timezone.now()
     vacations = (
-        Vacation.objects.filter(person__is_active=True)
+        Vacation.objects.filter(person__is_active=True, person__is_external=False)
         .active(now)
         .select_related("person")
         .prefetch_related("person__roles")
