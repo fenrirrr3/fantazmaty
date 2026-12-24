@@ -6,7 +6,7 @@
     <header class="page-header">
         <h1 class="page-title">Autorzy</h1>
         <p class="page-description">
-            Autorzy zapisani w bazie, ich antologie i informacje o umowach.
+            Autorzy tekstów przyjętych do wydania lub wydanych, ich antologie i informacje o umowach.
         </p>
     </header>
 
@@ -73,15 +73,6 @@
                         </option>
                     {% endfor %}
                 </select>
-            </div>
-
-            <div class="filter-field">
-                <input type="hidden" name="accepted" value="0">
-                <label for="author-accepted" class="multi-filter-option">
-                    <input id="author-accepted" type="checkbox" name="accepted" value="1"
-                        {% if accepted_only %}checked{% endif %}>
-                    Przyjęci
-                </label>
             </div>
 
             <div class="actions filter-actions">

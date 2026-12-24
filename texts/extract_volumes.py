@@ -22,11 +22,6 @@ def _volume_key(name):
     return ROMAN_VOLUMES.get(number) or int(number)
 
 
-def accepted_extracts():
-    """Zgłoszenia z rejestru Ekstraktów, w których przyjęto co najmniej jeden tekst."""
-    return Extract.objects.exclude(accepted_titles="")
-
-
 def assigned_extracts():
     """Zgłoszenia przypisane do tomu: przyjęte oraz bez żadnej decyzji (tom w przygotowaniu); bez samych odrzuceń."""
     return Extract.objects.filter(~Q(accepted_titles="") | Q(rejected_titles=""))

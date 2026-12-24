@@ -129,7 +129,7 @@ class RecruitmentListTests(RecruitmentTeamMixin, TestCase):
         author = Author.objects.create(first_name='Jan', last_name='Autor', email='author@example.test')
         for user in (self.coordinator, self.recruiter, self.admin):
             self.client.force_login(user)
-            self.assertEqual(self.client.get(reverse('core:author_list'), {'accepted': '0', 'sort': 'email'}).status_code, 200)
+            self.assertEqual(self.client.get(reverse('core:author_list'), {'sort': 'email'}).status_code, 200)
             self.assertEqual(self.client.get(reverse('core:author_detail', args=[author.pk])).status_code, 200)
             self.assertContains(self.client.get(reverse('core:home')), reverse('core:author_list'))
         self.client.force_login(self.coordinator)

@@ -6,6 +6,7 @@ from django.utils import timezone
 from authors.models import Author, AuthorNote
 from fantazmaty.testing import create_member, create_superuser
 from texts.models import Anthology, Extract, Review, Text
+from workflow.models import WorkflowStage
 
 
 class AuthorPagesTests(TestCase):
@@ -33,7 +34,6 @@ class AuthorPagesTests(TestCase):
         self.client.force_login(self.coordinator)
         both = [self.contact.pk, self.signed.pk]
         self.assertEqual(self.listed(), both)
-        self.assertEqual(self.listed(accepted='0'), [self.unpublished.pk, self.contact.pk, self.signed.pk])
         self.assertEqual(self.listed(contract='yes'), [self.signed.pk])
         self.assertEqual(self.listed(contract='no', contact='yes'), [self.contact.pk])
         self.assertEqual(self.listed(contract='maybe', contact=' '), both)
@@ -45,6 +45,27 @@ class AuthorPagesTests(TestCase):
                           for row in rows}, {'Anna Umowna': ['Pierwsza'], 'Bart': ['Druga']})
         self.client.force_login(self.member)
         self.assertEqual(self.client.get(reverse('core:author_list')).status_code, 403)
+
+    def test_list_keeps_only_authors_of_accepted_or_published_texts(self):
+        """Bez przyjętego tekstu (same zgłoszenia, tekst wycofany, porzucona antologia) autora nie ma na liście,
+        także po dawnym adresie z odznaczonym filtrem „Przyjęci”."""
+        def author_of(name, **book):
+            author = Author.objects.create(first_name='Test', last_name=name, email=f'{name}@example.test')
+            text = Text.objects.create(title=name, length=5, anthology=Anthology.objects.create(title=name, **book))
+            text.authors.add(author)
+            return author, text
+        published, _ = author_of('Wydany', status=Anthology.Status.READY)
+        author_of('Porzucony', status=Anthology.Status.ABANDONED)
+        _, withdrawn = author_of('Wycofany')
+        withdrawn.workflow_stages.all().delete()
+        WorkflowStage.objects.create(text=withdrawn, stage_type='withdrawn', is_current=True, is_released=True)
+        Review.objects.create(title='Zgłoszenie', anthology=self.first_book, author=self.unpublished, length=5,
+                              author_first_name='Celina', author_last_name='Bez', email='none@example.test',
+                              genre='fantasy', status='rejected')
+        self.client.force_login(self.coordinator)
+        for params in ({}, {'accepted': '0'}):
+            with self.subTest(params):
+                self.assertEqual(set(self.listed(**params)), {self.signed.pk, self.contact.pk, published.pk})
 
     def test_extract_authors_show_their_volumes(self):
         """Regresja: autorzy miniatur z rejestru Ekstraktów mieli „Brak przypisanych antologii”."""
@@ -72,11 +93,11 @@ class AuthorPagesTests(TestCase):
         Extract.objects.create(author=self.signed, full_name='Anna', email='signed@example.test', title='A',
                                recruitment='Ekstrakty 2', accepted_titles='A')
         self.client.force_login(self.coordinator)
-        rows = self.client.get(reverse('core:author_list'), {'accepted': '0'}).context['authors']
+        rows = self.client.get(reverse('core:author_list')).context['authors']
         shown = {row['pk']: [book['title'] for book in row['participating_anthologies']] for row in rows}
         for name, (_, books) in cases.items():
             with self.subTest(name):
-                self.assertEqual(shown[authors[name].pk], books)
+                self.assertEqual(shown.get(authors[name].pk, []), books)
                 profile = self.client.get(reverse('core:author_detail', args=[authors[name].pk]))
                 self.assertEqual(profile.context['author_summary']['anthologies'], len(books))
                 self.assertEqual([(row['title'], row['anthology']['title']) for row in profile.context['texts']],
@@ -86,12 +107,12 @@ class AuthorPagesTests(TestCase):
         self.assertEqual(shown[self.signed.pk], ['Ekstrakty 2', 'Pierwsza'])
         both, second = authors['Obatomy'].pk, [authors['Obatomy'].pk, self.signed.pk]
         filters = {
-            'przyjęci': ({}, {self.signed.pk, self.contact.pk, both, authors['Pierwszytom'].pk, authors['Beztomu'].pk}),
+            # Bez „Odrzucony” i „Porzucony”.
+            'wszyscy': ({}, {self.signed.pk, self.contact.pk, both, authors['Pierwszytom'].pk, authors['Beztomu'].pk,
+                             authors['Bezdecyzji'].pk}),
             'tom 1': ({'anthology': one.pk}, {both, authors['Pierwszytom'].pk}),
             'tom 2': ({'anthology': two.pk}, set(second)),
-            'tom 3 bez decyzji, przyjęci': ({'anthology': three.pk}, set()),
-            'tom 3 bez decyzji, wszyscy': ({'anthology': three.pk, 'accepted': '0'}, {authors['Bezdecyzji'].pk}),
-            'tom 2, wszyscy': ({'anthology': two.pk, 'accepted': '0'}, set(second)),
+            'tom 3 bez decyzji': ({'anthology': three.pk}, {authors['Bezdecyzji'].pk}),
         }
         for label, (params, expected) in filters.items():
             with self.subTest(label):
@@ -118,9 +139,7 @@ class AuthorPagesTests(TestCase):
         shown = {row['pk']: [book['title'] for book in row['participating_anthologies']] for row in rows}
         self.assertEqual(shown, {self.unpublished.pk: ['Bez rozdziałów', 'Długa powieść'], self.signed.pk: ['Pierwsza'],
                                  self.contact.pk: ['Druga']})
-        for params in ({}, {'accepted': '0'}):
-            with self.subTest(params):
-                self.assertEqual(self.listed(anthology=long.pk, **params), [self.unpublished.pk])
+        self.assertEqual(self.listed(anthology=long.pk), [self.unpublished.pk])
         page = self.client.get(reverse('core:author_detail', args=[self.unpublished.pk]))
         self.assertEqual([(row['title'], row['length'], row['genre'], row['kind']) for row in page.context['texts']],
                          [('Bez rozdziałów', None, 'fantasy', 'Powieść'), ('Długa powieść', 350, 'fantasy', 'Powieść')])

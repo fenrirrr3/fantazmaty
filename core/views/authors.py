@@ -14,8 +14,9 @@ from core.filtering import positive_id
 from core.forms import AuthorNoteForm
 from core.pagination import paginate_items
 from core.permissions import superuser_required, coordinator_required
-from texts.extract_volumes import accepted_extracts, assigned_extracts, assigned_extracts_of, extract_books
+from texts.extract_volumes import assigned_extracts, assigned_extracts_of, extract_books
 from texts.models import Anthology, NovelProfile, Review, Text
+from texts.production import active_production_texts
 
 
 
@@ -197,31 +198,21 @@ def author_list(request):
     selected_anthology_ids = [value for item in request.GET.getlist("anthology")
                               if (value := positive_id(item)) is not None]
 
-    accepted_only = request.GET.get("accepted", "1").strip() != "0"
-    authors = Author.objects.all()
+    # Tylko autorzy tekstów przyjętych do wydania albo wydanych (decyzja właściciela), bez filtra na stronie.
     # Miniatury Ekstraktów są w osobnym rejestrze: tom ma jeden wspólny tekst bez autorów.
     extract_names = [name for name, book in extract_books().items()
                      if not selected_anthology_ids or book["pk"] in selected_anthology_ids]
-    # „Przyjęci” to tylko zgłoszenia z przyjętym tekstem; bez tego filtra liczą się też wpisy bez decyzji.
-    extracts = accepted_extracts() if accepted_only else assigned_extracts()
-    extract_authors = extracts.filter(recruitment__in=extract_names).order_by().values("author_id")
+    extract_authors = assigned_extracts().filter(recruitment__in=extract_names).order_by().values("author_id")
     novels = _novels()
+    # Teksty w antologiach – bez tłumaczeń, rozdziałów powieści, porzuconych antologii i tekstów wycofanych.
+    texts = active_production_texts(Text.objects.filter(anthology__isnull=False, anthology__is_translated=False))
     if selected_anthology_ids:
         novels = novels.filter(anthology_id__in=selected_anthology_ids)
+        texts = texts.filter(anthology_id__in=selected_anthology_ids)
     # Powieść ma autorów w swoich danych, a nie przy rozdziałach.
-    whole_authors = Q(pk__in=extract_authors) | Q(pk__in=novels.filter(authors__isnull=False).order_by().values("authors"))
-    if accepted_only:
-        # Teksty w antologiach – bez tłumaczeń, rozdziałów powieści i porzuconych antologii.
-        ready_texts = (Text.objects.exclude(anthology__is_translated=True).exclude(anthology__is_novel=True)
-                       .exclude(anthology__status='abandoned').filter(anthology__isnull=False))
-        if selected_anthology_ids:
-            ready_texts = ready_texts.filter(anthology_id__in=selected_anthology_ids)
-        authors = authors.filter(
-            Q(pk__in=ready_texts.order_by().values("authors__pk")) | whole_authors)
-    elif selected_anthology_ids:
-        authors = authors.filter(
-            Q(pk__in=Text.objects.filter(anthology_id__in=selected_anthology_ids).exclude(anthology__is_novel=True)
-              .order_by().values("authors__pk")) | whole_authors)
+    authors = Author.objects.filter(
+        Q(pk__in=texts.order_by().values("authors__pk")) | Q(pk__in=extract_authors)
+        | Q(pk__in=novels.filter(authors__isnull=False).order_by().values("authors")))
 
     # Każdy człon zapytania musi pasować do przynajmniej jednego pola.
     # Obsługuje to również wyszukiwanie po pełnym imieniu i nazwisku.
@@ -316,7 +307,6 @@ def author_list(request):
             "query": query,
             "contract_filter": contract_filter,
             "contact_filter": contact_filter,
-            "accepted_only": accepted_only,
             "selected_anthology_ids": selected_anthology_ids,
         },
     )
