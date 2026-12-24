@@ -3,8 +3,9 @@ from core.translation_scope import frontend_scope
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
@@ -13,7 +14,8 @@ from core.filtering import positive_id
 from core.forms import AuthorNoteForm
 from core.pagination import paginate_items
 from core.permissions import superuser_required, coordinator_required
-from texts.models import Anthology, Review, Text
+from texts.extract_volumes import accepted_extracts, accepted_extracts_of, extract_books
+from texts.models import Anthology, NovelProfile, Review, Text
 
 
 
@@ -42,6 +44,31 @@ def _author_display_data(author):
         **{field: getattr(author, field) for field in AUTHOR_DISPLAY_FIELDS},
         "display_name": author.display_name,
     }
+
+
+def _novels():
+    """Autorzy całych powieści (dane powieści); autorzy zapisani przy rozdziałach są tylko ich kopią."""
+    return NovelProfile.objects.filter(
+        anthology__in=frontend_scope(Anthology.objects).filter(is_novel=True).order_by().values("pk"))
+
+
+def _whole_works(author):
+    """Pozycje tabeli tekstów spoza zwykłych tekstów: powieści (jedna pozycja na całość) i miniatury Ekstraktów."""
+    rows = [{
+        "title": novel["anthology__title"],
+        "url": reverse("core:novel_detail", args=[novel["anthology_id"]]),
+        "length": novel["length"],
+        "anthology": {"pk": novel["anthology_id"], "title": novel["anthology__title"]},
+        "genre": novel["genre"],
+        "kind": "Powieść",
+    } for novel in _novels().filter(authors=author.pk).values("anthology_id", "anthology__title", "genre").annotate(
+        length=Sum("anthology__texts__length"))]
+    for extract in accepted_extracts_of([author.pk]):
+        rows.extend({
+            "title": title, "url": reverse("core:extract_edit", args=[extract.pk]), "length": None,
+            "anthology": extract.book, "genre": "", "kind": "Ekstrakt",
+        } for title in extract.titles)
+    return rows
 
 
 def _render_author_detail(request, author, *, form=None, status=200):
@@ -74,7 +101,7 @@ def _render_author_detail(request, author, *, form=None, status=200):
 
     author_data["note_history"] = note_history
 
-    text_queryset = frontend_scope(Text.objects).filter(authors__pk=author.pk)
+    text_queryset = frontend_scope(Text.objects).filter(authors__pk=author.pk).exclude(anthology__is_novel=True)
     texts = []
 
     for item in text_queryset.order_by("title", "pk").values(
@@ -87,7 +114,7 @@ def _render_author_detail(request, author, *, form=None, status=200):
     ):
         texts.append(
             {
-                "pk": item["pk"],
+                "url": reverse("core:assigned_text_detail", args=[item["pk"]]),
                 "title": item["title"],
                 "length": item["length"],
                 "anthology": (
@@ -101,6 +128,8 @@ def _render_author_detail(request, author, *, form=None, status=200):
                 "genre": item["genre"] or "",
             }
         )
+    whole_works = _whole_works(author)
+    texts = sorted(texts + whole_works, key=lambda row: row["title"].casefold())
 
     # Odrzucone zgłoszenia zwykle nie są powiązane z profilem (wiązanie następuje przy
     # przeniesieniu przyjętego tekstu), więc dopasowujemy też niepowiązane po e-mailu.
@@ -130,14 +159,17 @@ def _render_author_detail(request, author, *, form=None, status=200):
         ),
     )
     author_summary["texts"] = len(texts)
-    author_summary["anthologies"] = frontend_scope(Anthology.objects).filter(
+    anthology_ids = set(frontend_scope(Anthology.objects).filter(
         Q(
             pk__in=text_queryset.order_by().values("anthology_id"),
         )
         | Q(
             pk__in=submissions.order_by().values("anthology_id"),
         )
-    ).count()
+    ).order_by().values_list("pk", flat=True))
+    # Powieści i tomy Ekstraktów z rejestru miniatur; tom bez antologii w CMS-ie liczy się po nazwie.
+    anthology_ids |= {row["anthology"]["pk"] or row["anthology"]["title"] for row in whole_works}
+    author_summary["anthologies"] = len(anthology_ids)
 
     return render(
         request,
@@ -167,15 +199,27 @@ def author_list(request):
 
     accepted_only = request.GET.get("accepted", "1").strip() != "0"
     authors = Author.objects.all()
+    # Miniatury Ekstraktów są w osobnym rejestrze: tom ma jeden wspólny tekst bez autorów.
+    extract_names = [name for name, book in extract_books().items()
+                     if not selected_anthology_ids or book["pk"] in selected_anthology_ids]
+    extract_authors = accepted_extracts().filter(recruitment__in=extract_names).order_by().values("author_id")
+    novels = _novels()
+    if selected_anthology_ids:
+        novels = novels.filter(anthology_id__in=selected_anthology_ids)
+    # Powieść ma autorów w swoich danych, a nie przy rozdziałach.
+    whole_authors = Q(pk__in=extract_authors) | Q(pk__in=novels.filter(authors__isnull=False).order_by().values("authors"))
     if accepted_only:
-        # Teksty w antologiach – bez tłumaczeń, powieści i porzuconych antologii.
+        # Teksty w antologiach – bez tłumaczeń, rozdziałów powieści i porzuconych antologii.
         ready_texts = (Text.objects.exclude(anthology__is_translated=True).exclude(anthology__is_novel=True)
                        .exclude(anthology__status='abandoned').filter(anthology__isnull=False))
         if selected_anthology_ids:
             ready_texts = ready_texts.filter(anthology_id__in=selected_anthology_ids)
-        authors = authors.filter(pk__in=ready_texts.order_by().values("authors__pk"))
+        authors = authors.filter(
+            Q(pk__in=ready_texts.order_by().values("authors__pk")) | whole_authors)
     elif selected_anthology_ids:
-        authors = authors.filter(texts__anthology_id__in=selected_anthology_ids).distinct()
+        authors = authors.filter(
+            Q(pk__in=Text.objects.filter(anthology_id__in=selected_anthology_ids).exclude(anthology__is_novel=True)
+              .order_by().values("authors__pk")) | whole_authors)
 
     # Każdy człon zapytania musi pasować do przynajmniej jednego pola.
     # Obsługuje to również wyszukiwanie po pełnym imieniu i nazwisku.
@@ -219,6 +263,7 @@ def author_list(request):
                 authors__pk__in=author_ids,
                 anthology__isnull=False,
             )
+            .exclude(anthology__is_novel=True)
             .order_by(
                 "anthology__title",
                 "anthology_id",
@@ -239,6 +284,14 @@ def author_list(request):
                     "title": item["anthology__title"],
                 }
             )
+        whole = [(extract.author_id, extract.book) for extract in accepted_extracts_of(author_ids)]
+        whole += [(author_id, {"pk": pk, "title": title}) for author_id, pk, title in _novels().filter(
+            authors__in=author_ids).values_list("authors", "anthology_id", "anthology__title")]
+        for author_id, book in whole:
+            if book not in anthologies_by_author[author_id]:
+                anthologies_by_author[author_id].append(book)
+        for books in anthologies_by_author.values():
+            books.sort(key=lambda book: book["title"].casefold())
 
     for author in page_authors:
         author["display_name"] = author["pseudonym"].strip() or f"{author['first_name']} {author['last_name']}".strip()

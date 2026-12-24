@@ -175,7 +175,7 @@
         <header class="section-header">
             <div>
                 <h2 id="author-texts-heading">Teksty autora</h2>
-                <p>Teksty powiązane z autorem w bazie tekstów.</p>
+                <p>Teksty powiązane z autorem w bazie, całe powieści (bez rozdziałów) i przyjęte miniatury z Ekstraktów.</p>
             </div>
             <span class="record-counter">{{ texts|length }}</span>
         </header>
@@ -209,11 +209,11 @@
                         <tr>
                             <td data-double-copy data-copy-value="{{ text.title }}" class="sticky-title">
                                 <a
-                                    href="{% url 'core:assigned_text_detail' text.pk %}"
+                                    href="{{ text.url }}"
                                     class="text-title-link"
                                 >
                                     <strong>{{ text.title }}</strong>
-                                </a>
+                                </a>{% if text.kind %} <span class="role-badge">{{ text.kind }}</span>{% endif %}
                             </td>
 
                             <td>
@@ -235,9 +235,9 @@
                             <td
                                 class="numeric-cell"
                                 data-type="number"
-                                data-copy-value="{{ text.length|stringformat:'d' }}"
+                                data-copy-value="{{ text.length|default_if_none:'' }}"
                             >
-                                {{ text.length }}
+                                {{ text.length|default_if_none:"–" }}
                             </td>
                         </tr>
                     {% empty %}

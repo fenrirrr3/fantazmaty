@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from authors.models import Author, AuthorNote
 from fantazmaty.testing import create_member, create_superuser
-from texts.models import Anthology, Review, Text
+from texts.models import Anthology, Extract, Review, Text
 
 
 class AuthorPagesTests(TestCase):
@@ -45,6 +45,81 @@ class AuthorPagesTests(TestCase):
                           for row in rows}, {'Anna Umowna': ['Pierwsza'], 'Bart': ['Druga']})
         self.client.force_login(self.member)
         self.assertEqual(self.client.get(reverse('core:author_list')).status_code, 403)
+
+    def test_extract_authors_show_their_volumes(self):
+        """Regresja: autorzy miniatur z rejestru Ekstraktów mieli „Brak przypisanych antologii”."""
+        one = Anthology.objects.create(title='Ekstrakty', is_extracts=True)
+        two = Anthology.objects.create(title='Ekstrakty 2', is_extracts=True)
+        Anthology.objects.create(title='Ekstrakty 4', is_extracts=True, status=Anthology.Status.ABANDONED)
+        cases = {
+            # autor: ([(nazwa w rejestrze, przyjęte)], antologie w kolumnie)
+            'Pierwszytom': ([('Ekstrakty 1', 'A')], ['Ekstrakty']),
+            'Obatomy': ([('ekstrakty, tom II', 'A'), ('Ekstrakty', 'A')], ['Ekstrakty', 'Ekstrakty 2']),
+            'Beztomu': ([('Ekstrakty 2026', 'A')], ['Ekstrakty 2026']),
+            'Odrzucony': ([('Ekstrakty 2', '')], []),
+            'Porzucony': ([('Ekstrakty 4', 'A')], []),
+        }
+        authors = {}
+        for name, (entries, _) in cases.items():
+            authors[name] = Author.objects.create(first_name='Ex', last_name=name, email=f'{name}@example.test')
+            for volume, accepted in entries:
+                Extract.objects.create(author=authors[name], full_name=name, email=f'{name}@example.test', title='A',
+                                       recruitment=volume, accepted_titles=accepted,
+                                       rejected_titles='' if accepted else 'A')
+        # Zwykła antologia i tom Ekstraktów razem, alfabetycznie.
+        Extract.objects.create(author=self.signed, full_name='Anna', email='signed@example.test', title='A',
+                               recruitment='Ekstrakty 2', accepted_titles='A')
+        self.client.force_login(self.coordinator)
+        rows = self.client.get(reverse('core:author_list'), {'accepted': '0'}).context['authors']
+        shown = {row['pk']: [book['title'] for book in row['participating_anthologies']] for row in rows}
+        for name, (_, books) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(shown[authors[name].pk], books)
+                profile = self.client.get(reverse('core:author_detail', args=[authors[name].pk]))
+                self.assertEqual(profile.context['author_summary']['anthologies'], len(books))
+                self.assertEqual([(row['title'], row['anthology']['title']) for row in profile.context['texts']],
+                                 [('A', book) for book in books])
+        self.assertEqual(shown[self.signed.pk], ['Ekstrakty 2', 'Pierwsza'])
+        both, second = authors['Obatomy'].pk, [authors['Obatomy'].pk, self.signed.pk]
+        filters = {
+            'przyjęci': ({}, {self.signed.pk, self.contact.pk, both, authors['Pierwszytom'].pk, authors['Beztomu'].pk}),
+            'tom 1': ({'anthology': one.pk}, {both, authors['Pierwszytom'].pk}),
+            'tom 2': ({'anthology': two.pk}, set(second)),
+            'tom 2, wszyscy': ({'anthology': two.pk, 'accepted': '0'}, set(second)),
+        }
+        for label, (params, expected) in filters.items():
+            with self.subTest(label):
+                found = self.listed(**params)
+                self.assertEqual((len(found), set(found)), (len(expected), expected))
+
+    def test_novels_count_as_a_whole_without_chapters(self):
+        """Powieść to jedna pozycja z autorami z danych powieści: na liście, w filtrach i na profilu; rozdziały są pomijane."""
+        def novel(title, author, chapters=(), **data):
+            book = Anthology.objects.create(title=title, is_novel=True, **data)
+            book.novel.genre = 'fantasy'
+            book.novel.save()
+            book.novel.authors.add(author)
+            for number, length in enumerate(chapters, 1):
+                Text.objects.create(anthology=book, chapter_number=number, length=length).authors.add(author)
+            return book
+        long = novel('Długa powieść', self.unpublished, (100, 250))
+        novel('Bez rozdziałów', self.unpublished)
+        novel('Porzucona powieść', self.unpublished, (5,), status=Anthology.Status.ABANDONED)
+        # Autor zapisany tylko przy rozdziale (stara kopia) nie jest autorem powieści.
+        Text.objects.filter(anthology=long).first().authors.add(self.signed)
+        self.client.force_login(self.coordinator)
+        rows = self.client.get(reverse('core:author_list')).context['authors']
+        shown = {row['pk']: [book['title'] for book in row['participating_anthologies']] for row in rows}
+        self.assertEqual(shown, {self.unpublished.pk: ['Bez rozdziałów', 'Długa powieść'], self.signed.pk: ['Pierwsza'],
+                                 self.contact.pk: ['Druga']})
+        for params in ({}, {'accepted': '0'}):
+            with self.subTest(params):
+                self.assertEqual(self.listed(anthology=long.pk, **params), [self.unpublished.pk])
+        page = self.client.get(reverse('core:author_detail', args=[self.unpublished.pk]))
+        self.assertEqual([(row['title'], row['length'], row['genre'], row['kind']) for row in page.context['texts']],
+                         [('Bez rozdziałów', None, 'fantasy', 'Powieść'), ('Długa powieść', 350, 'fantasy', 'Powieść')])
+        self.assertContains(page, reverse('core:novel_detail', args=[long.pk]))
+        self.assertEqual((page.context['author_summary']['texts'], page.context['author_summary']['anthologies']), (2, 2))
 
     def test_profile_shows_texts_and_note_history_but_only_superuser_adds_notes(self):
         AuthorNote.objects.create(author=self.signed, created_by=self.admin, content='Zachowana notatka')

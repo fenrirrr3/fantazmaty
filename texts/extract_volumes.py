@@ -1,7 +1,63 @@
+import re
+from collections import namedtuple
+
 from django.urls import reverse
-from .models import ExtractVolume, ExtractVolumeCredit
+from .extract_data import split_list
+from .models import Anthology, Extract, ExtractVolume, ExtractVolumeCredit
 
 PROFILE_TEXT_ROLES = ("Redakcja", "Korekta", "Korekta poskładowa", "Weryfikacja")
+
+EXTRACTS_TITLE_RE = re.compile(r"ekstrakt(?:y|ów)?(?: tom)?(?: (\d+|i{1,3}))?")
+ROMAN_VOLUMES = {"i": 1, "ii": 2, "iii": 3}
+
+
+def _volume_key(name):
+    """Wspólny klucz nazwy z rejestru Ekstraktów i tytułu antologii: „Ekstrakty”, „Ekstrakty 1”, „Ekstrakty, tom I” → 1."""
+    name = " ".join(re.sub(r"[^\w\s]", " ", name).casefold().split())
+    match = EXTRACTS_TITLE_RE.fullmatch(name)
+    if match is None:
+        return name
+    number = match[1] or "1"
+    return ROMAN_VOLUMES.get(number) or int(number)
+
+
+def accepted_extracts():
+    """Zgłoszenia z rejestru Ekstraktów, w których przyjęto co najmniej jeden tekst."""
+    return Extract.objects.filter(status__in=(Extract.Status.ACCEPTED, Extract.Status.MIXED))
+
+
+def extract_books():
+    """{nazwa z rejestru: antologia {pk, title}} dla przyjętych miniatur.
+
+    Rejestr przechowuje nazwę tomu jako tekst, bez powiązania z antologią. Nazwa bez odpowiednika w antologiach
+    zostaje taka, jak w rejestrze (pk None); tomy porzucone są pomijane.
+    """
+    books = {}
+    for book in Anthology.objects.order_by("pk").values("pk", "title", "status", "extract_volume__number"):
+        books[_volume_key(book["title"])] = book
+        if book["extract_volume__number"]:
+            books[book["extract_volume__number"]] = book
+    result = {}
+    for name in accepted_extracts().order_by().values_list("recruitment", flat=True).distinct():
+        book = books.get(_volume_key(name))
+        if book is None:
+            result[name] = {"pk": None, "title": name}
+        elif book["status"] != Anthology.Status.ABANDONED:
+            result[name] = {"pk": book["pk"], "title": book["title"]}
+    return result
+
+
+AcceptedExtract = namedtuple("AcceptedExtract", "pk author_id book titles")
+
+
+def accepted_extracts_of(author_ids):
+    """Przyjęte miniatury autorów: wpis rejestru z tomem (extract_books) i listą przyjętych tytułów."""
+    books = {name.casefold(): book for name, book in extract_books().items()}
+    rows = accepted_extracts().filter(author_id__in=author_ids).order_by("recruitment", "pk")
+    return [AcceptedExtract(pk, author_id, books[name.casefold()], split_list(titles))
+            for pk, author_id, name, titles in rows.values_list("pk", "author_id", "recruitment", "accepted_titles")
+            if name.casefold() in books]
+
 
 def volume_credit_groups(anthology):
     if not ExtractVolume.objects.filter(anthology=anthology).exists():
