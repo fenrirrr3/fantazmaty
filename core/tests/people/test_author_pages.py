@@ -50,12 +50,14 @@ class AuthorPagesTests(TestCase):
         """Regresja: autorzy miniatur z rejestru Ekstraktów mieli „Brak przypisanych antologii”."""
         one = Anthology.objects.create(title='Ekstrakty', is_extracts=True)
         two = Anthology.objects.create(title='Ekstrakty 2', is_extracts=True)
+        three = Anthology.objects.create(title='Ekstrakty 3', is_extracts=True)
         Anthology.objects.create(title='Ekstrakty 4', is_extracts=True, status=Anthology.Status.ABANDONED)
         cases = {
-            # autor: ([(nazwa w rejestrze, przyjęte)], antologie w kolumnie)
+            # autor: ([(nazwa w rejestrze, przyjęte; '' = odrzucone, None = bez decyzji)], antologie w kolumnie)
             'Pierwszytom': ([('Ekstrakty 1', 'A')], ['Ekstrakty']),
             'Obatomy': ([('ekstrakty, tom II', 'A'), ('Ekstrakty', 'A')], ['Ekstrakty', 'Ekstrakty 2']),
             'Beztomu': ([('Ekstrakty 2026', 'A')], ['Ekstrakty 2026']),
+            'Bezdecyzji': ([('Ekstrakty 3', None)], ['Ekstrakty 3']),
             'Odrzucony': ([('Ekstrakty 2', '')], []),
             'Porzucony': ([('Ekstrakty 4', 'A')], []),
         }
@@ -64,8 +66,8 @@ class AuthorPagesTests(TestCase):
             authors[name] = Author.objects.create(first_name='Ex', last_name=name, email=f'{name}@example.test')
             for volume, accepted in entries:
                 Extract.objects.create(author=authors[name], full_name=name, email=f'{name}@example.test', title='A',
-                                       recruitment=volume, accepted_titles=accepted,
-                                       rejected_titles='' if accepted else 'A')
+                                       recruitment=volume, accepted_titles=accepted or '',
+                                       rejected_titles='A' if accepted == '' else '')
         # Zwykła antologia i tom Ekstraktów razem, alfabetycznie.
         Extract.objects.create(author=self.signed, full_name='Anna', email='signed@example.test', title='A',
                                recruitment='Ekstrakty 2', accepted_titles='A')
@@ -79,12 +81,16 @@ class AuthorPagesTests(TestCase):
                 self.assertEqual(profile.context['author_summary']['anthologies'], len(books))
                 self.assertEqual([(row['title'], row['anthology']['title']) for row in profile.context['texts']],
                                  [('A', book) for book in books])
+                self.assertEqual({row['kind'] for row in profile.context['texts']},
+                                 {'Ekstrakt – bez decyzji' if name == 'Bezdecyzji' else 'Ekstrakt'} if books else set())
         self.assertEqual(shown[self.signed.pk], ['Ekstrakty 2', 'Pierwsza'])
         both, second = authors['Obatomy'].pk, [authors['Obatomy'].pk, self.signed.pk]
         filters = {
             'przyjęci': ({}, {self.signed.pk, self.contact.pk, both, authors['Pierwszytom'].pk, authors['Beztomu'].pk}),
             'tom 1': ({'anthology': one.pk}, {both, authors['Pierwszytom'].pk}),
             'tom 2': ({'anthology': two.pk}, set(second)),
+            'tom 3 bez decyzji, przyjęci': ({'anthology': three.pk}, set()),
+            'tom 3 bez decyzji, wszyscy': ({'anthology': three.pk, 'accepted': '0'}, {authors['Bezdecyzji'].pk}),
             'tom 2, wszyscy': ({'anthology': two.pk, 'accepted': '0'}, set(second)),
         }
         for label, (params, expected) in filters.items():

@@ -1,6 +1,7 @@
 import re
 from collections import namedtuple
 
+from django.db.models import Q
 from django.urls import reverse
 from .extract_data import split_list
 from .models import Anthology, Extract, ExtractVolume, ExtractVolumeCredit
@@ -23,11 +24,16 @@ def _volume_key(name):
 
 def accepted_extracts():
     """Zgłoszenia z rejestru Ekstraktów, w których przyjęto co najmniej jeden tekst."""
-    return Extract.objects.filter(status__in=(Extract.Status.ACCEPTED, Extract.Status.MIXED))
+    return Extract.objects.exclude(accepted_titles="")
+
+
+def assigned_extracts():
+    """Zgłoszenia przypisane do tomu: przyjęte oraz bez żadnej decyzji (tom w przygotowaniu); bez samych odrzuceń."""
+    return Extract.objects.filter(~Q(accepted_titles="") | Q(rejected_titles=""))
 
 
 def extract_books():
-    """{nazwa z rejestru: antologia {pk, title}} dla przyjętych miniatur.
+    """{nazwa z rejestru: antologia {pk, title}} dla miniatur przypisanych do tomów.
 
     Rejestr przechowuje nazwę tomu jako tekst, bez powiązania z antologią. Nazwa bez odpowiednika w antologiach
     zostaje taka, jak w rejestrze (pk None); tomy porzucone są pomijane.
@@ -38,7 +44,7 @@ def extract_books():
         if book["extract_volume__number"]:
             books[book["extract_volume__number"]] = book
     result = {}
-    for name in accepted_extracts().order_by().values_list("recruitment", flat=True).distinct():
+    for name in assigned_extracts().order_by().values_list("recruitment", flat=True).distinct():
         book = books.get(_volume_key(name))
         if book is None:
             result[name] = {"pk": None, "title": name}
@@ -47,15 +53,16 @@ def extract_books():
     return result
 
 
-AcceptedExtract = namedtuple("AcceptedExtract", "pk author_id book titles")
+AssignedExtract = namedtuple("AssignedExtract", "pk author_id book titles decided")
 
 
-def accepted_extracts_of(author_ids):
-    """Przyjęte miniatury autorów: wpis rejestru z tomem (extract_books) i listą przyjętych tytułów."""
+def assigned_extracts_of(author_ids):
+    """Miniatury autorów: wpis rejestru z tomem (extract_books) i przyjętymi tytułami, a bez decyzji – z nadesłanymi."""
     books = {name.casefold(): book for name, book in extract_books().items()}
-    rows = accepted_extracts().filter(author_id__in=author_ids).order_by("recruitment", "pk")
-    return [AcceptedExtract(pk, author_id, books[name.casefold()], split_list(titles))
-            for pk, author_id, name, titles in rows.values_list("pk", "author_id", "recruitment", "accepted_titles")
+    rows = assigned_extracts().filter(author_id__in=author_ids).order_by("recruitment", "pk")
+    return [AssignedExtract(pk, author_id, books[name.casefold()], split_list(accepted or submitted), bool(accepted))
+            for pk, author_id, name, accepted, submitted in rows.values_list(
+                "pk", "author_id", "recruitment", "accepted_titles", "title")
             if name.casefold() in books]
 
 

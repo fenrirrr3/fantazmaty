@@ -14,7 +14,7 @@ from core.filtering import positive_id
 from core.forms import AuthorNoteForm
 from core.pagination import paginate_items
 from core.permissions import superuser_required, coordinator_required
-from texts.extract_volumes import accepted_extracts, accepted_extracts_of, extract_books
+from texts.extract_volumes import accepted_extracts, assigned_extracts, assigned_extracts_of, extract_books
 from texts.models import Anthology, NovelProfile, Review, Text
 
 
@@ -63,10 +63,10 @@ def _whole_works(author):
         "kind": "Powieść",
     } for novel in _novels().filter(authors=author.pk).values("anthology_id", "anthology__title", "genre").annotate(
         length=Sum("anthology__texts__length"))]
-    for extract in accepted_extracts_of([author.pk]):
+    for extract in assigned_extracts_of([author.pk]):
         rows.extend({
             "title": title, "url": reverse("core:extract_edit", args=[extract.pk]), "length": None,
-            "anthology": extract.book, "genre": "", "kind": "Ekstrakt",
+            "anthology": extract.book, "genre": "", "kind": "Ekstrakt" if extract.decided else "Ekstrakt – bez decyzji",
         } for title in extract.titles)
     return rows
 
@@ -202,7 +202,9 @@ def author_list(request):
     # Miniatury Ekstraktów są w osobnym rejestrze: tom ma jeden wspólny tekst bez autorów.
     extract_names = [name for name, book in extract_books().items()
                      if not selected_anthology_ids or book["pk"] in selected_anthology_ids]
-    extract_authors = accepted_extracts().filter(recruitment__in=extract_names).order_by().values("author_id")
+    # „Przyjęci” to tylko zgłoszenia z przyjętym tekstem; bez tego filtra liczą się też wpisy bez decyzji.
+    extracts = accepted_extracts() if accepted_only else assigned_extracts()
+    extract_authors = extracts.filter(recruitment__in=extract_names).order_by().values("author_id")
     novels = _novels()
     if selected_anthology_ids:
         novels = novels.filter(anthology_id__in=selected_anthology_ids)
@@ -284,7 +286,7 @@ def author_list(request):
                     "title": item["anthology__title"],
                 }
             )
-        whole = [(extract.author_id, extract.book) for extract in accepted_extracts_of(author_ids)]
+        whole = [(extract.author_id, extract.book) for extract in assigned_extracts_of(author_ids)]
         whole += [(author_id, {"pk": pk, "title": title}) for author_id, pk, title in _novels().filter(
             authors__in=author_ids).values_list("authors", "anthology_id", "anthology__title")]
         for author_id, book in whole:
